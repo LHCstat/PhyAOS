@@ -61,6 +61,23 @@ python -m phyaos skill publish EVALUATION_ID --reviewed-by REVIEWER
 
 符合发布条件的候选至少改善一项训练用例，同时保留原版本所有已通过的训练和留出用例。将用例标为 "required": true 可要求候选必须通过，即使原版本从未通过。publish 只更新 propose 时指定的 SKILL.md。修改前比对原始哈希，并按本地记录保留审核人、评价 ID 和新旧哈希。
 
+## 跨 Agent 持久化记忆
+
+使用 memory record 将本地 Markdown 观察、任务或决策保存到按项目隔离的 SQLite 数据库。每条记录必须有来源，例如文件路径、Git 提交或 phyaos 运行 ID。
+
+~~~sh
+python -m phyaos memory record study-a task next-step progress.md --source run:RUN_ID
+python -m phyaos memory search study-a --query 离子收敛
+python -m phyaos memory history study-a task next-step
+python -m phyaos memory resolve study-a ENTRY_ID --reason "Checked against the original report"
+python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
+~~~
+
+- 数据库默认位于 .phyaos/runs/memory.sqlite3。使用同一 --state-dir 的 Agent 可读取相同项目状态。常用类别是 fact、process、decision、experience 和 task。
+- 同一项目、类别和键下的不同正文作为待解决版本保留。搜索和交接呈现当前选择及未解决版本，新的冲突不会自动恢复以前归档的版本。history 保留完整正文、来源和选择理由。
+- 文本检索使用 SQLite FTS5，可按中文短语进行部分匹配。记录和查找也可带 --model MODEL --vector FILE。FILE 为 JSON 数组，由调用方用同一嵌入模型生成。余弦排序在本地执行。
+- handoff 优先输出冲突、待办和决策。字符预算不足时尽量保留冲突组的所有记录 ID 与来源。--output 创建新的 UTF-8 Markdown 文件，可将该文件作为 phyaos run 的任务输入。
+
 ## 验证
 
 ~~~sh

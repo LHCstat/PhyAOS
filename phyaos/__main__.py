@@ -4,6 +4,7 @@ import argparse
 from dataclasses import asdict
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 
@@ -11,6 +12,7 @@ from . import __version__
 from .autoresearch import Lab, LabConfig, MetricGuard
 from .backends import ADAPTERS
 from .experiment_runner import load_json
+from .memory_cli import add_memory_commands, run_memory_command
 from .runtime import PERMISSIONS, Runtime, Task
 from .skill_cli import add_skill_commands, run_skill_command
 
@@ -62,10 +64,21 @@ def main(argv: list[str] | None = None) -> int:
                            help="allow local execution of candidate Python and evaluate.py")
     execution.add_argument("--container-image", help="run candidate and evaluator in a local Linux Docker image")
     add_skill_commands(commands)
+    add_memory_commands(commands)
 
     args = parser.parse_args(argv)
     runtime = Runtime(args.state_dir)
     try:
+        if args.command == "memory":
+            report = run_memory_command(args)
+            if isinstance(report, str):
+                if hasattr(sys.stdout, "buffer"):
+                    sys.stdout.buffer.write(report.encode("utf-8"))
+                else:
+                    sys.stdout.write(report)
+            else:
+                print(json.dumps(report, ensure_ascii=True))
+            return 0
         if args.command == "skill":
             report = run_skill_command(args)
             print(json.dumps(report, ensure_ascii=True))
@@ -95,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
             result = runtime.retry(args.run_id, args.timeout, allow_incomplete=args.allow_incomplete)
         else:
             result = runtime.result(args.run_id)
-    except (OSError, ValueError, TypeError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, TypeError, sqlite3.Error, subprocess.TimeoutExpired) as error:
         print(f"phyaos: {error}", file=sys.stderr)
         return 2
     print(json.dumps(asdict(result), ensure_ascii=True))
