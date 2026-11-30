@@ -1,0 +1,31 @@
+name: Docker acceptance
+
+on:
+  push:
+    branches:
+      - phase/02-self-improvement
+    paths:
+      - ".github/workflows/docker-acceptance.yml"
+      - "phyaos/experiment_runner.py"
+      - "phyaos/runtime.py"
+      - "tests/test_experiment_runner.py"
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PHYAOS_DOCKER_TEST_IMAGE: python:3.13-slim
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Prepare the test image
+        run: |
+          docker version
+          docker pull "$PHYAOS_DOCKER_TEST_IMAGE"
+      - name: Verify container execution, isolation and cleanup
+        run: python3 -m unittest discover -s tests -p test_experiment_runner.py -v

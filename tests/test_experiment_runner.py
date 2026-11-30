@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from phyaos.experiment_runner import DockerRunner, ExperimentError, MAX_OUTPUT_BYTES, run_program
+from phyaos.runtime import execute
 
 
 IMAGE_ID = "sha256:" + "0" * 64
@@ -98,11 +99,58 @@ class DockerRunnerTests(unittest.TestCase):
             run_program(program, "experiment.py", [], self.logs, lambda: 10, Event())
         self.assertLessEqual((self.logs / "stdout.log").stat().st_size, MAX_OUTPUT_BYTES)
 
-    @unittest.skipUnless(os.getenv("PHYAOS_DOCKER_TEST_IMAGE"), "no local Docker test image requested")
-    def test_live_docker_image_runs_a_standalone_program(self):
-        runner = DockerRunner.resolve(os.environ["PHYAOS_DOCKER_TEST_IMAGE"], lambda: 30)
-        payload, _ = run_program(PROGRAM, "experiment.py", [3], self.logs, lambda: 30, Event(), runner)
+@unittest.skipUnless(os.getenv("PHYAOS_DOCKER_TEST_IMAGE"), "no local Docker test image requested")
+class LiveDockerTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.logs = Path(temporary.name)
+        self.runner = DockerRunner.resolve(os.environ["PHYAOS_DOCKER_TEST_IMAGE"], lambda: 30)
+        self.containers = []
+
+    def observe_attach(self, command, prompt, cwd, logs, timeout, **options):
+        self.containers.append(command[-1])
+        output = subprocess.check_output(
+            [self.runner.executable, "container", "inspect", command[-1]], text=True, timeout=15
+        )
+        container, = json.loads(output)
+        config = container["HostConfig"]
+        self.assertEqual(container["Image"], self.runner.image_id)
+        self.assertEqual(container["Config"]["User"], "65534:65534")
+        self.assertTrue(config["ReadonlyRootfs"])
+        self.assertEqual(config["NetworkMode"], "none")
+        self.assertIn("ALL", config["CapDrop"])
+        self.assertFalse(config.get("Binds"))
+        self.assertFalse(any(mount["Type"] in {"bind", "volume"} for mount in container["Mounts"] or []))
+        return execute(command, prompt, cwd, logs, timeout, **options)
+
+    def assert_containers_removed(self, count):
+        self.assertEqual(len(set(self.containers)), count)
+        output = subprocess.check_output(
+            [self.runner.executable, "container", "ls", "--all", "--format", "{{.Names}}"],
+            text=True, timeout=15
+        )
+        self.assertTrue(set(self.containers).isdisjoint(output.splitlines()))
+
+    def test_live_docker_runs_candidate_and_scorer_in_separate_isolated_containers(self):
+        scorer = b"import json, sys; print(json.dumps({'score': sum(json.load(sys.stdin)['input'])}))\n"
+        with patch("phyaos.experiment_runner.execute", side_effect=self.observe_attach):
+            payload, _ = run_program(PROGRAM, "experiment.py", [3], self.logs / "experiment",
+                                     lambda: 30, Event(), self.runner)
+            scored, _ = run_program(scorer, "evaluate.py", payload, self.logs / "evaluation",
+                                    lambda: 30, Event(), self.runner)
         self.assertEqual(payload, {"input": [3]})
+        self.assertEqual(scored, {"score": 3})
+        self.assert_containers_removed(2)
+
+    def test_live_docker_removes_running_container_after_timeout(self):
+        program = b"import time; print('started', flush=True); time.sleep(30)\n"
+        with patch("phyaos.experiment_runner.execute", side_effect=self.observe_attach):
+            with self.assertRaisesRegex(ExperimentError, "time limit"):
+                run_program(program, "experiment.py", [], self.logs / "timeout", lambda: 6,
+                            Event(), self.runner)
+        self.assertEqual((self.logs / "timeout" / "stdout.log").read_text().strip(), "started")
+        self.assert_containers_removed(1)
 
 
 run_python = subprocess.run
