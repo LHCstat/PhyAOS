@@ -27,7 +27,9 @@ class DockerRunnerTests(unittest.TestCase):
 
         def docker(command, **kwargs):
             calls.append(command[1:])
-            output = f"linux {IMAGE_ID} 0\n" if command[1] == "image" else ""
+            output = ""
+            if command[1] == "image":
+                output = json.dumps([{"Os": "linux", "Id": IMAGE_ID, "Config": {"Volumes": None}}])
             return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
 
         def attach(command, prompt, cwd, logs, timeout, *, cancel, output_limit):
@@ -57,6 +59,22 @@ class DockerRunnerTests(unittest.TestCase):
         self.assertEqual(start[:4], ["container", "start", "--attach", "--interactive"])
         self.assertEqual(remove[:3], ["container", "rm", "--force"])
         self.assertEqual(remove[-1], start[-1])
+
+    def test_image_resolution_accepts_empty_volumes_and_rejects_declared_volumes(self):
+        with patch("phyaos.experiment_runner.find_on_path", return_value="docker.exe"):
+            for config in ({}, {"Volumes": None}, {"Volumes": {}}):
+                with self.subTest(config=config):
+                    output = json.dumps([{"Os": "linux", "Id": IMAGE_ID, "Config": config}])
+                    with patch("phyaos.experiment_runner.docker_control", return_value=
+                               subprocess.CompletedProcess([], 0, output, "")):
+                        self.assertEqual(DockerRunner.resolve("python:test", lambda: 5).image_id, IMAGE_ID)
+            for config in (None, {"Volumes": {"/data": {}}}):
+                with self.subTest(config=config):
+                    output = json.dumps([{"Os": "linux", "Id": IMAGE_ID, "Config": config}])
+                    with patch("phyaos.experiment_runner.docker_control", return_value=
+                               subprocess.CompletedProcess([], 0, output, "")):
+                        with self.assertRaisesRegex(OSError, "without declared volumes"):
+                            DockerRunner.resolve("python:test", lambda: 5)
 
     def test_container_is_removed_when_attached_process_times_out(self):
         runner = DockerRunner("docker", IMAGE_ID)

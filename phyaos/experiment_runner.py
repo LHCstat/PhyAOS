@@ -70,16 +70,25 @@ class DockerRunner:
         if not executable or (os.name == "nt" and Path(executable).suffix.lower() != ".exe"):
             raise OSError("A native Docker CLI on PATH is required for container execution")
         result = docker_control(
-            [executable, "image", "inspect", "--format", "{{.Os}} {{.Id}} {{len .Config.Volumes}}",
-             "--", reference],
+            [executable, "image", "inspect", "--", reference],
             min(DOCKER_CONTROL_TIMEOUT, remaining()),
         )
         if result.returncode:
             raise OSError(f"Could not inspect local Docker image {reference!r}: {result.stderr.strip()}")
-        match = re.fullmatch(r"linux (sha256:[a-f0-9]{64}) 0", result.stdout.strip())
-        if not match:
+        try:
+            inspected = json.loads(result.stdout)
+            image, = inspected
+        except (ValueError, TypeError) as error:
+            raise OSError("Docker image inspection must return exactly one image") from error
+        if not isinstance(image, dict):
+            raise OSError("Docker returned invalid image metadata")
+        config = image.get("Config")
+        image_id = image.get("Id")
+        if (image.get("Os") != "linux" or not isinstance(config, dict)
+                or config.get("Volumes") not in (None, {})
+                or not isinstance(image_id, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id)):
             raise OSError("The Docker image must be a Linux image without declared volumes")
-        return cls(executable, match[1])
+        return cls(executable, image_id)
 
     def run(self, source: bytes, filename: str, request: str, logs: Path,
             remaining: Callable[[], float], cancel: Event) -> int:

@@ -11,7 +11,7 @@
 | 阶段 | 范围 | 进度 |
 | --- | --- | --- |
 | 第一阶段 · 打通基础设施 | 01 统一 Agent 调度 → 05 个人 Agent 基准平台（不做）→ 07 跨 Agent 轨迹与回放（暂缓） | 保留范围已验收 |
-| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 三项代码已实现。Docker 真机和两个真实后端接力仍待环境验证 |
+| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 04 独立验收通过。02 复跑真实 Docker |
 | 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 待第二阶段验收 |
 | 第四阶段 · 探索自主科研 | 08 百 Agent 集群（不做）→ 09 AI 科学家 → 10 假设竞争 → 20 工具工厂 | 待第三阶段验收 |
 
@@ -59,11 +59,12 @@
 - 独立审查后调整了并行异常处理、Git 提交边界和 Docker 标准输入。异常批次保留已返回的结果且不晋升候选。Git 先生成提交再按原基线比较并更新引用，客户端超时后按实际引用核对。容器内的脚本和 fd 0 与本地协议一致。
 - 三个示例均由真实 Claude 生成候选，再在源码审核后回放完整评分流程。信号去噪的训练绝对误差从 118 降到 0，留出误差从 120 降到 0。图最短路的训练和留出错误数均由 2 降到 0。生成和评分分开执行，本机没有 Docker、Podman 或 WSL 发行版，容器验证目前覆盖命令、载荷、清理模拟与本地子进程。两个新增示例的本地原始记录在 .phyaos/demo-proposals/ 和 .phyaos/demo-replays/。
 - 2026-11-30 的扩展验证包含 28 项通过、1 项真实 Docker 用例跳过。随后单独通过了 Git 引用更新已生效但客户端超时的回归用例。
+- 独立子 Agent 复核了三份真实 Claude 候选和回放产物的 SHA-256，确认逐份一致，复跑 02 专项测试 15 项通过、真实 Docker 用例跳过。第一次托管 Linux 运行发现，Docker 对无卷声明镜像的 Volumes 为 null，原 Go 模板的 len 调用报错。已改读 image inspect 的原生 JSON，补了 null、字段缺失和拒绝声明卷的回归用例。[第一次 Docker 运行](https://github.com/LHCstat/PhyAOS/actions/runs/46406447004)
 
 ## 接续位置
 
 - 02 的可用 Docker 引擎实跑仍待验收，在具备本地镜像的 Linux Docker 环境用 PHYAOS_DOCKER_TEST_IMAGE 启用真实容器用例。
-- 04 的两个真实后端接力待验收。现有交接 Markdown 已保存，可在后端恢复后用空仓库作为接收环境继续验证。
+- 04 已验证 Claude Code CLI 到 Codex 托管子 Agent 的真实接力。Codex CLI 接收端的上次尝试仍为超时。
 - 第三阶段尚未启动，保留的顺序为 14 计算材料学技能库 → 13 自动发现物理规律。
 
 第二阶段复核方案为 02 使用 GitHub 托管 Linux runner 运行真实 Docker 的候选、评价和超时清理用例，04 用独立新会话读取 Claude 实跑后生成的交接 Markdown。记录真实后端与包装 CLI 的验收边界。
@@ -88,3 +89,4 @@
 - Markdown 交接优先保留冲突、待办和决策。字符预算不足时尽量保留冲突组的记录 ID 和来源，精确保留文件路径内部空格。验证使用真实 Runtime 的本地子进程分别模拟 Codex 和 Claude 格式，新会话只收到交接 Markdown，能计算合成样例的平均值。
 - 真实 Claude 实跑筛选合成数据，保留 A、C、D 的偏移 −2.5、−1.5、4.0 meV。通过 memory record 写入带运行 ID 的来源，再导出 739 字符的交接文件 .phyaos/memory-handoff-demo/handoff.md。Codex 在空仓库接收该文件时请求超时。另一次 Antigravity 尝试提示需要登录。期望结果为保留 3 项，算术平均值 0 meV，已由本地端到端测试复核。
 - Windows 上的 SQLite 3.45.3 支持 FTS5。本轮全量测试执行 49 项，48 项通过、真实 Docker 用例跳过。检查了来源合并、中文检索、向量模型项目隔离、坏向量事务回滚、并发历史快照及交接预算。
+- 独立子 Agent 复跑 04 的 12 项专项测试并通过。随后由无前序上下文的 Codex 托管子 Agent 仅读取导出的 739 字符 Markdown，返回 A、C、D 共 3 项、均值 0 meV。另一子 Agent 复核了 Claude 来源、SQLite、文件 SHA-256 和接收回执。原始证据在 .phyaos/memory-handoff-demo/hosted-receiver-receipt.json。
