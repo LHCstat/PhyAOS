@@ -251,6 +251,24 @@ class SkillEvolution:
             raise ValueError("Stored draft or baseline no longer matches its recorded hash")
         return record, baseline, candidate
 
+    def _draft_lock_path(self, identifier: str) -> Path:
+        return self.root / "drafts" / valid_id(identifier, 32) / "draft.json"
+
+    def _require_latest_evaluation(self, evaluation: dict) -> None:
+        version_keys = ("draft_id", "base_sha256", "candidate_sha256")
+        selected_order = (evaluation["finished_at"], evaluation["evaluation_id"])
+        for path in (self.root / "evaluations").glob("*/evaluation.json"):
+            try:
+                other = load_record(path, "evaluation_id", path.parent.name)
+            except (FileNotFoundError, ValueError):
+                continue
+            if other.get("status") not in {"qualified", "rejected"}:
+                continue
+            if not all(other.get(key) == evaluation[key] for key in version_keys):
+                continue
+            if (other["finished_at"], other["evaluation_id"]) > selected_order:
+                raise ValueError("Publication requires the latest completed evaluation of this draft")
+
     def evaluate(self, identifier: str, evaluator: Path, train: list, holdout: list, timeout: float = 120,
                  *, container_image: str | None = None) -> dict:
         draft, baseline, candidate = self._draft(identifier)
@@ -300,8 +318,9 @@ class SkillEvolution:
         except (OSError, ValueError) as error:
             expired = isinstance(error, ExperimentError) and monotonic() >= deadline
             record.update(status="timed_out" if expired else "failed", error=str(error))
-        record["finished_at"] = now()
-        write_json(receipt_path, record)
+        with publish_lock(self._draft_lock_path(identifier), blocking=True):
+            record["finished_at"] = now()
+            write_json(receipt_path, record)
         return record
 
     def publish(self, evaluation_id: str, reviewed_by: str) -> dict:
@@ -324,10 +343,11 @@ class SkillEvolution:
         directory = self.root / "releases"
         directory.mkdir(exist_ok=True)
         receipt_path = directory / f"{evaluation_id}.json"
-        with publish_lock(target):
+        with publish_lock(self._draft_lock_path(draft["draft_id"]), blocking=True), publish_lock(target):
             current = digest(read_skill(target))
             expected, selected = draft["base_sha256"], draft["candidate_sha256"]
-            if receipt_path.exists():
+            has_receipt = receipt_path.exists()
+            if has_receipt:
                 record = load_record(receipt_path, "evaluation_id", evaluation_id)
                 if (record["base_sha256"] != expected or record["candidate_sha256"] != selected
                         or record["target"] != str(target) or record["status"] not in ("pending", "published")):
@@ -347,8 +367,10 @@ class SkillEvolution:
                     "base_sha256": expected, "candidate_sha256": selected,
                     "reviewed_by": reviewer, "reviewed_at": now(), "status": "pending",
                 }
-                write_json(receipt_path, record)
             if current != selected:
+                self._require_latest_evaluation(evaluation)
+                if not has_receipt:
+                    write_json(receipt_path, record)
                 replace_skill(target, candidate, expected)
             record.update(status="published", published_at=now())
             write_json(receipt_path, record)

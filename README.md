@@ -61,6 +61,8 @@ python -m phyaos skill publish EVALUATION_ID --reviewed-by REVIEWER
 
 符合发布条件的候选至少改善一项训练用例，同时保留原版本所有已通过的训练和留出用例。将用例标为 "required": true 可要求候选必须通过，即使原版本从未通过。publish 只更新 propose 时指定的 SKILL.md。修改前比对原始哈希，并按本地记录保留审核人、评价 ID 和新旧哈希。
 
+重新评价同一草案后，发布以最新完成的合格或不合格结论为准。新结论为不合格时，先前的合格评价 ID 已失效。
+
 ## 跨 Agent 持久化记忆
 
 使用 memory record 将本地 Markdown 观察、任务或决策保存到按项目隔离的 SQLite 数据库。每条记录必须有来源，例如文件路径、Git 提交或 phyaos 运行 ID。

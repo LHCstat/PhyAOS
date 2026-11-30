@@ -95,6 +95,20 @@ class SkillEvolutionTests(unittest.TestCase):
         self.assertEqual(evaluation["holdout"]["failed_required"], ["md"])
         self.assertEqual(evaluation["holdout"]["regressed"], [])
 
+    def test_later_rejection_supersedes_a_passing_receipt_for_the_same_draft(self):
+        draft = self.propose(IMPROVED)
+        original = self.evaluate(draft)
+        self.assertEqual(original["status"], "qualified")
+
+        self.holdout.append({"id": "new_required", "requires": "Check molecular dynamics separately.",
+                             "required": True})
+        rejected = self.evaluate(draft)
+        self.assertEqual(rejected["status"], "rejected")
+
+        with self.assertRaisesRegex(ValueError, "latest completed evaluation"):
+            self.evolution.publish(original["evaluation_id"], "fixture reviewer")
+        self.assertEqual(self.target.read_text(encoding="utf-8"), BASELINE)
+
     def test_publication_uses_the_same_lock_as_another_writer_of_the_target(self):
         evaluation = self.evaluate(self.propose(IMPROVED))
         with publish_lock(self.target):

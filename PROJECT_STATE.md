@@ -11,8 +11,8 @@
 | 阶段 | 范围 | 进度 |
 | --- | --- | --- |
 | 第一阶段 · 打通基础设施 | 01 统一 Agent 调度 → 05 个人 Agent 基准平台（不做）→ 07 跨 Agent 轨迹与回放（暂缓） | 保留范围已验收 |
-| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 04 独立验收通过。02 复跑真实 Docker |
-| 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 待第二阶段验收 |
+| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 三项独立验收通过 |
+| 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 进入 14 |
 | 第四阶段 · 探索自主科研 | 08 百 Agent 集群（不做）→ 09 AI 科学家 → 10 假设竞争 → 20 工具工厂 | 待第三阶段验收 |
 
 06、11、12、18、19 列在原文的项目清单，四阶段开发路线没有为这些项目排期。模块功能测试和单次运行诊断仍用于验收。
@@ -42,6 +42,7 @@
 - 三个真实登录后端均运行同一份 examples/smoke.md。Codex CLI 0.166.0、Claude Code 2.1.314、Antigravity CLI 1.5.20 均以 0 退出，统一结果为 succeeded，去掉结尾换行后均返回 PHY-AOS-OK。原始记录留在本地 .phyaos/auth-smoke/。
 - 三后端实跑采用临时 Git checkout 和只读模式。第二阶段示例另验证了 Claude 的工作区写入，Codex 和 Antigravity 写入及 POSIX 信号路径待验证。预算当前为墙钟超时，Claude 另外设有回合数上限。
 - 独立代码审查复现了 Windows PATH 优先级、Git 内容替换、后台进程和非标准 JSON 问题，相关回归用例均已通过。
+- 独立验收子 Agent 复跑 13 项专项测试全通过，并核实三个真实后端使用同一 Git 基线，退出码均为 0且响应一致。Codex、Antigravity 的真实写权限和项目 01 的 POSIX 后台回收仍没有独立验收记录。
 
 ## 第二阶段 · 02 通用 AutoResearch
 
@@ -60,12 +61,12 @@
 - 三个示例均由真实 Claude 生成候选，再在源码审核后回放完整评分流程。信号去噪的训练绝对误差从 118 降到 0，留出误差从 120 降到 0。图最短路的训练和留出错误数均由 2 降到 0。生成和评分分开执行，本机没有 Docker、Podman 或 WSL 发行版，容器验证目前覆盖命令、载荷、清理模拟与本地子进程。两个新增示例的本地原始记录在 .phyaos/demo-proposals/ 和 .phyaos/demo-replays/。
 - 2026-11-30 的扩展验证包含 28 项通过、1 项真实 Docker 用例跳过。随后单独通过了 Git 引用更新已生效但客户端超时的回归用例。
 - 独立子 Agent 复核了三份真实 Claude 候选和回放产物的 SHA-256，确认逐份一致，复跑 02 专项测试 15 项通过、真实 Docker 用例跳过。第一次托管 Linux 运行发现，Docker 对无卷声明镜像的 Volumes 为 null，原 Go 模板的 len 调用报错。已改读 image inspect 的原生 JSON，补了 null、字段缺失和拒绝声明卷的回归用例。[第一次 Docker 运行](https://github.com/LHCstat/PhyAOS/actions/runs/46406447004)
+- 最终独立验收通过。Ubuntu 24.04 和 Docker 28.0.4 上的执行器测试共 8 项，全部通过且零跳过。两项真机验证分别确认候选和评分使用两个独立受限容器，以及已启动程序在超时后被清理。Windows Docker 和真实模型直接接 Docker 的连续实验尚未实测。[通过日志](https://github.com/LHCstat/PhyAOS/actions/runs/46407065127/job/141808051314)
 
 ## 接续位置
 
-- 02 的可用 Docker 引擎实跑仍待验收，在具备本地镜像的 Linux Docker 环境用 PHYAOS_DOCKER_TEST_IMAGE 启用真实容器用例。
-- 04 已验证 Claude Code CLI 到 Codex 托管子 Agent 的真实接力。Codex CLI 接收端的上次尝试仍为超时。
-- 第三阶段尚未启动，保留的顺序为 14 计算材料学技能库 → 13 自动发现物理规律。
+- 第三阶段进入 14 计算材料学技能库。完成独立验收后继续 13 自动发现物理规律。
+- 02 可在具备本地镜像的 Linux Docker 环境用 PHYAOS_DOCKER_TEST_IMAGE 启用真实容器用例。04 已验证 Claude Code CLI 到 Codex 托管子 Agent 的真实接力，Codex CLI 接收端的上次尝试仍为超时。
 
 第二阶段复核方案为 02 使用 GitHub 托管 Linux runner 运行真实 Docker 的候选、评价和超时清理用例，04 用独立新会话读取 Claude 实跑后生成的交接 Markdown。记录真实后端与包装 CLI 的验收边界。
 
@@ -79,6 +80,8 @@
 - VASP 样例使用规则评价。真实 Claude 的首个草案在最初规则下过关，但审阅确认它把 EDIFFG 错用到分子动力学。根据 VASP 官方文档加入必须通过的留出用例，第一份草案被阻止发布。捕获第二条失败证据再生成后，训练规则由 1/2 提升到 2/2，留出规则由 2/3 提升到 3/3。修订只发布到 .phyaos 下的临时副本，原始示例文件的哈希保持一致。[VASP EDIFF](https://vasp.at/wiki/EDIFF) · [VASP EDIFFG](https://vasp.at/wiki/EDIFFG) · [VASP IBRION](https://vasp.at/wiki/IBRION)
 - 实际 Agent 草案、规则评价和发布回执保存在 .phyaos/skill-evolution-demo-state/skills/。目前验证的是指定规则和审批流程，可另接独立 Agent 或领域测试评估真实任务表现。
 - 2026-11-30 的全量验证共执行 37 项，其中 36 项通过、真实 Docker 用例跳过。Skill 案例覆盖必过用例、重复 JSON 键、目标路径锁、外部编辑冲突和发布回执中断恢复。Python wheel 构建成功。
+- 独立子 Agent 复跑归档样例并发现，同一草案后来因新留出用例不合格后，旧的合格评价 ID 仍能发布。已加入反例，发布以同一草案和哈希的最新完成结论为准。评价落盘与发布按草案加锁，已经替换文件的未完成回执仍可恢复。
+- 修正后，验收子 Agent 复跑 8 项专项测试全通过。另用临时副本核实，替换前的新拒绝会阻止发布，替换完成后的回执恢复保留原审核人和时间，且不会再写目标文件。
 
 ## 第二阶段 · 04 持久化记忆
 
