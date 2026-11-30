@@ -39,8 +39,18 @@ class ExperimentError(ValueError):
     """The candidate or evaluator could not produce a usable result."""
 
 
-def load_json(source: str):
-    return json.loads(source, parse_float=finite_float, parse_constant=finite_float)
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+def load_json(source: str, *, unique_keys: bool = False):
+    return json.loads(source, parse_float=finite_float, parse_constant=finite_float,
+                      object_pairs_hook=unique_object if unique_keys else None)
 
 
 def docker_control(command: list[str], timeout: float):
@@ -134,7 +144,7 @@ class DockerRunner:
 
 
 def run_program(source: bytes, filename: str, request, logs: Path, remaining: Callable[[], float],
-                cancel: Event, runner: DockerRunner | None = None):
+                cancel: Event, runner: DockerRunner | None = None, *, unique_keys: bool = False):
     logs.mkdir(parents=True)
     data = json.dumps(request, allow_nan=False)
     start = monotonic()
@@ -158,8 +168,8 @@ def run_program(source: bytes, filename: str, request, logs: Path, remaining: Ca
     if output.stat().st_size > MAX_OUTPUT_BYTES:
         raise ExperimentError(f"{filename} emitted more than 5 MiB")
     try:
-        return load_json(output.read_text(encoding="utf-8-sig")), elapsed
+        return load_json(output.read_text(encoding="utf-8-sig"), unique_keys=unique_keys), elapsed
     except (UnicodeError, RecursionError, json.JSONDecodeError) as error:
         raise ExperimentError(f"{filename} must emit one JSON value") from error
     except ValueError as error:
-        raise ExperimentError(f"{filename} emitted an unsupported numeric value") from error
+        raise ExperimentError(f"{filename} returned invalid JSON: {error}") from error

@@ -1,0 +1,4 @@
+[
+  {"id":"separate-ionic-criterion","patterns":["\\bEDIFFG\\b","\\bionic\\b","\\b(?:force|forces|criterion)\\b"]},
+  {"id":"check-electronic-output","patterns":["\\bEDIFF\\b","\\bOUTCAR\\b"]}
+]

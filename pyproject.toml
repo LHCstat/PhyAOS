@@ -9,6 +9,9 @@ description = "Model-independent research agent infrastructure"
 readme = "README.md"
 requires-python = ">=3.11"
 
+[project.optional-dependencies]
+skills = ["PyYAML>=6"]
+
 [project.scripts]
 phyaos = "phyaos.__main__:main"
 

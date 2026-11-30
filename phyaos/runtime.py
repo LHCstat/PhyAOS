@@ -74,11 +74,14 @@ class Result:
 
 
 def write_json(path: Path, payload: dict) -> None:
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(
-        json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=2) + "\n", encoding="utf-8"
-    )
-    temporary.replace(path)
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=2) + "\n", encoding="utf-8"
+        )
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def clean_git_environment() -> dict[str, str]:
@@ -112,6 +115,25 @@ def git_bytes(repo: Path, *arguments: str, deadline: float | None = None) -> byt
 
 def git(repo: Path, *arguments: str, deadline: float | None = None) -> str:
     return git_bytes(repo, *arguments, deadline=deadline).decode("utf-8", errors="replace").rstrip("\r\n")
+
+
+def git_commit_file(repo: Path, filename: str, source: bytes, label: str, *, parent: str | None,
+                    deadline: float | None = None) -> str:
+    (repo / filename).write_bytes(source)
+    blob_id = git(repo, "hash-object", "-w", "--no-filters", "--", filename, deadline=deadline)
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob_id},{filename}", deadline=deadline)
+    tree = git(repo, "write-tree", deadline=deadline)
+    parents = [] if parent is None else ["-p", parent]
+    commit = git(repo, "-c", "user.name=PhyAOS", "-c", "user.email=phyaos@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit-tree", tree, *parents, "-m", label,
+                 deadline=deadline)
+    try:
+        git(repo, "-c", f"core.hooksPath={repo / 'disabled-hooks'}", "update-ref", "-m", label,
+            "HEAD", commit, parent or "0" * len(commit), deadline=deadline)
+    except subprocess.TimeoutExpired:
+        if git(repo, "rev-parse", "--verify", "HEAD", deadline=monotonic() + 5) != commit:
+            raise
+    return commit
 
 
 def find_on_path(executable: str) -> str | None:

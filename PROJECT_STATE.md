@@ -9,7 +9,7 @@
 | 阶段 | 范围 | 进度 |
 | --- | --- | --- |
 | 第一阶段 · 打通基础设施 | 01 统一 Agent 调度 → 05 个人 Agent 基准平台（不做）→ 07 跨 Agent 轨迹与回放（暂缓） | 保留范围已验收 |
-| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 02 已完成三类实验回放，Docker 真机验收待补，03 开始设计 |
+| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 02 已完成三类实验回放，Docker 真机验收待补。03 已通过端到端样例，04 接续 |
 | 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 待第二阶段验收 |
 | 第四阶段 · 探索自主科研 | 08 百 Agent 集群（不做）→ 09 AI 科学家 → 10 假设竞争 → 20 工具工厂 | 待第三阶段验收 |
 
@@ -61,5 +61,19 @@
 ## 接续位置
 
 - 02 的可用 Docker 引擎实跑仍待验收，在具备本地镜像的 Linux Docker 环境用 PHYAOS_DOCKER_TEST_IMAGE 启用真实容器用例。
-- 03 从失败样例、候选 Skill 版本、回归用例和经审核发布做最小闭环。回归用例随 Skill 管理。个人 Agent 基准平台属于已排除的 05。
-- 04 随后验证跨 Agent 的状态保存、来源追踪和交接。第二阶段结束后进入第三阶段。
+- 04 接续跨 Agent 的状态保存、来源追踪和交接。第二阶段结束后进入第三阶段。
+
+## 第二阶段 · 03 自进化 Skills
+
+首版实现以四条 CLI 命令组成闭环。使用 Agent Skills 的 YAML 前置区与 Markdown 正文，经安全解析验证名称和描述。用过去失败生成候选、由独立反馈筛选的做法参考 GEPA 的反思循环。[Agent Skills 规范](https://agentskills.io/specification) · [GEPA 执行器](https://github.com/gepa-ai/gepa/blob/main/src/gepa/core/engine.py)
+
+- capture 将脱敏失败证据按 Skill 名称和内容哈希存到本地；相同案例幂等返回。propose 只在私有 Git 快照上改动 SKILL.md，保留原文、候选、Agent 反思和运行 ID。
+- evaluate 让独立评价脚本对原文和候选分别运行训练及留出用例，保存每个用例的布尔结果。两个集合不能重叠，拒绝重复 JSON 键。候选至少修复一个训练用例，保留所有已通过用例，并通过全部 required 用例。
+- publish 需要显式记录审核人并指定通过的评价。不同状态目录中的 PhyAOS 发布按规范化目标路径互斥。发布前比对原始哈希，再原子替换目标 SKILL.md。先落盘审核凭据，所以替换后写回失败可保留原审核信息并恢复。
+- VASP 样例使用规则评价。真实 Claude 的首个草案在最初规则下过关，但审阅确认它把 EDIFFG 错用到分子动力学。根据 VASP 官方文档加入必须通过的留出用例，第一份草案被阻止发布。捕获第二条失败证据再生成后，训练规则由 1/2 提升到 2/2，留出规则由 2/3 提升到 3/3。修订只发布到 .phyaos 下的临时副本，原始示例文件的哈希保持一致。[VASP EDIFF](https://vasp.at/wiki/EDIFF) · [VASP EDIFFG](https://vasp.at/wiki/EDIFFG) · [VASP IBRION](https://vasp.at/wiki/IBRION)
+- 实际 Agent 草案、规则评价和发布回执保存在 .phyaos/skill-evolution-demo-state/skills/。目前验证的是指定规则和审批流程，可另接独立 Agent 或领域测试评估真实任务表现。
+- 2026-11-30 的全量验证共执行 37 项，其中 36 项通过、真实 Docker 用例跳过。Skill 案例覆盖必过用例、重复 JSON 键、目标路径锁、外部编辑冲突和发布回执中断恢复。Python wheel 构建成功。
+
+## 第二阶段 · 04 持久化记忆
+
+下一项设计以按项目隔离的 SQLite 记录为存储，保存任务状态、事实、决策和经验的来源与版本。先验证写入、检索、冲突保留和有限长度的 Markdown 交接，再用不同的真实 Agent 继续同一份小任务。

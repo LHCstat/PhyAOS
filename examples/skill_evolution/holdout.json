@@ -1,0 +1,5 @@
+[
+  {"id":"recognize-static-run","patterns":["\\bNSW\\s*=\\s*0\\b","\\bstatic\\b"]},
+  {"id":"retain-evidence","patterns":["\\bOUTCAR\\b","\\b(?:evidence|report|record|cite)\\b"]},
+  {"id":"separate-molecular-dynamics","required":true,"patterns":["\\bIBRION\\s*=\\s*0\\b","\\bmolecular dynamics\\b","(?:EDIFFG.{0,90}(?:does not apply|not used|not applicable|not a (?:convergence|stopping|termination)|irrelevant|ignored)|(?:do not|never|don.t).{0,60}(?:apply|use|check|require).{0,40}EDIFFG)"]}
+]

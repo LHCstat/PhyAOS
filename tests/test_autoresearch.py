@@ -137,7 +137,7 @@ class AutoResearchTests(unittest.TestCase):
                 raise subprocess.TimeoutExpired(list(arguments), 1)
             return value
 
-        with patch("phyaos.autoresearch.git", side_effect=uncertain_git):
+        with patch("phyaos.runtime.git", side_effect=uncertain_git):
             winner = record_commit(self.repo, b"print('winner')\n", "accepted", parent=parent)
         self.assertEqual(winner, self.git("rev-parse", "HEAD"))
         self.assertEqual(self.git("rev-parse", "HEAD^"), parent)

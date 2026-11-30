@@ -12,6 +12,7 @@ from .autoresearch import Lab, LabConfig, MetricGuard
 from .backends import ADAPTERS
 from .experiment_runner import load_json
 from .runtime import PERMISSIONS, Runtime, Task
+from .skill_cli import add_skill_commands, run_skill_command
 
 
 EXIT_CODES = {"succeeded": 0, "unavailable": 3, "failed": 4, "timed_out": 124, "interrupted": 130}
@@ -60,10 +61,15 @@ def main(argv: list[str] | None = None) -> int:
     execution.add_argument("--trust-local-code", action="store_true",
                            help="allow local execution of candidate Python and evaluate.py")
     execution.add_argument("--container-image", help="run candidate and evaluator in a local Linux Docker image")
+    add_skill_commands(commands)
 
     args = parser.parse_args(argv)
     runtime = Runtime(args.state_dir)
     try:
+        if args.command == "skill":
+            report = run_skill_command(args)
+            print(json.dumps(report, ensure_ascii=True))
+            return EXIT_CODES.get(report.get("status"), 0)
         if args.command == "optimize":
             config = LabConfig(
                 repo=args.repo, evaluator=args.evaluator, experiment=args.experiment, backend=args.backend,

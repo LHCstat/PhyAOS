@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from .backends import ADAPTERS
 from .experiment_runner import DockerRunner, ExperimentError, run_program
-from .runtime import MAX_TIMEOUT_SECONDS, Runtime, Task, git, git_bytes, now, remaining_time, write_json
+from .runtime import MAX_TIMEOUT_SECONDS, Runtime, Task, git, git_bytes, git_commit_file, now, remaining_time, write_json
 
 
 EXPERIMENT = "experiment.py"
@@ -132,21 +132,7 @@ def score_candidate(source: bytes, scorer: bytes, cases, split: str, logs: Path,
 
 def record_commit(repo: Path, source: bytes, label: str, *, parent: str | None,
                   deadline: float | None = None) -> str:
-    (repo / EXPERIMENT).write_bytes(source)
-    blob_id = git(repo, "hash-object", "-w", "--no-filters", "--", EXPERIMENT, deadline=deadline)
-    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob_id},{EXPERIMENT}", deadline=deadline)
-    tree = git(repo, "write-tree", deadline=deadline)
-    parents = [] if parent is None else ["-p", parent]
-    commit = git(repo, "-c", "user.name=PhyAOS", "-c", "user.email=phyaos@example.invalid",
-                 "-c", "commit.gpgsign=false", "commit-tree", tree, *parents, "-m", label,
-                 deadline=deadline)
-    try:
-        git(repo, "-c", f"core.hooksPath={repo / 'disabled-hooks'}", "update-ref", "-m", label,
-            "HEAD", commit, parent or "0" * len(commit), deadline=deadline)
-    except subprocess.TimeoutExpired:
-        if git(repo, "rev-parse", "--verify", "HEAD", deadline=monotonic() + 5) != commit:
-            raise
-    return commit
+    return git_commit_file(repo, EXPERIMENT, source, label, parent=parent, deadline=deadline)
 
 
 def execute_batch(numbers: range, trial, budget: Budget, completed: dict):

@@ -45,6 +45,22 @@ python -m phyaos optimize examples/autoresearch/problem.md --backend claude --re
 - 另有 [信号去噪](examples/autoresearch_signal/problem.md) 和 [图最短路](examples/autoresearch_graph/problem.md) 示例。将命令中的输入文件换为对应目录即可。图最短路可用 --guard false_reachable:min。
 - 默认在 .phyaos/runs/labs/<lab_id>/ 生成 report.json、评分诊断、候选 Git 历史和完成后的 best_experiment.py。Agent 运行 ID 可用于 phyaos show。源仓库不会被更新，可从产物目录提取最终版本。
 
+## 自进化 Skills
+
+使用 python -m pip install ".[skills]" 安装 Skill 前置区解析依赖。示例使用 [VASP 收敛检查](examples/skill_evolution/vasp-convergence/SKILL.md) 的一份基线。可以将整个 vasp-convergence 目录复制到临时路径验证首次发布。
+
+~~~sh
+python -m phyaos skill capture vasp-convergence examples/skill_evolution/failure.md
+python -m phyaos skill capture vasp-convergence examples/skill_evolution/failure_md.md
+python -m phyaos skill propose SKILL_DIRECTORY --case ELECTRONIC_CASE_ID --case MD_CASE_ID --backend claude
+python -m phyaos skill evaluate DRAFT_ID --evaluator examples/skill_evolution/evaluate.py --train-cases examples/skill_evolution/train.json --holdout-cases examples/skill_evolution/holdout.json --trust-local-code
+python -m phyaos skill publish EVALUATION_ID --reviewed-by REVIEWER
+~~~
+
+将上一步 JSON 返回的 ID 用于下一步。propose 将候选内容和 Agent 反思存入 .phyaos/runs/skills/drafts/。训练和留出输入均为非空 JSON 数组，用例使用不重叠的字符串 id。评估程序读取含 skill、cases、split 的 JSON 对象，输出 passes 对象，每个用例 ID 对应一个布尔值。内置示例是规则回归测试，用户也可以提供基于独立模型的评估程序。
+
+符合发布条件的候选至少改善一项训练用例，同时保留原版本所有已通过的训练和留出用例。将用例标为 "required": true 可要求候选必须通过，即使原版本从未通过。publish 只更新 propose 时指定的 SKILL.md。修改前比对原始哈希，并按本地记录保留审核人、评价 ID 和新旧哈希。
+
 ## 验证
 
 ~~~sh
