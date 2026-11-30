@@ -1,0 +1,209 @@
+[
+  {
+    "name": "keep adjacent and opposite pairs distinct even on one single-site orbit",
+    "input": {
+      "species": [
+        "O",
+        "O",
+        "O",
+        "O",
+        "Mg"
+      ],
+      "target_species": "O",
+      "vacancy_count": 2,
+      "site_permutations": [
+        [
+          1,
+          2,
+          3,
+          0,
+          4
+        ]
+      ]
+    },
+    "expected": {
+      "status": "pass",
+      "raw_configuration_count": 6,
+      "configurations": [
+        {
+          "sites": [
+            0,
+            1
+          ],
+          "multiplicity": 4
+        },
+        {
+          "sites": [
+            0,
+            2
+          ],
+          "multiplicity": 2
+        }
+      ]
+    }
+  },
+  {
+    "name": "one cyclic generator produces one orbit for single vacancies",
+    "input": {
+      "species": [
+        "O",
+        "O",
+        "O",
+        "O",
+        "Mg"
+      ],
+      "target_species": "O",
+      "vacancy_count": 1,
+      "site_permutations": [
+        [
+          1,
+          2,
+          3,
+          0,
+          4
+        ]
+      ]
+    },
+    "expected": {
+      "status": "pass",
+      "configurations": [
+        {
+          "sites": [
+            0
+          ],
+          "multiplicity": 4
+        }
+      ]
+    }
+  },
+  {
+    "name": "enumerate unreduced pairs when permutations are absent",
+    "input": {
+      "species": [
+        "O",
+        "O",
+        "O",
+        "O",
+        "Mg"
+      ],
+      "target_species": "O",
+      "vacancy_count": 2
+    },
+    "expected": {
+      "status": "pass",
+      "configurations": [
+        {
+          "sites": [
+            0,
+            1
+          ],
+          "multiplicity": 1
+        },
+        {
+          "sites": [
+            0,
+            2
+          ],
+          "multiplicity": 1
+        },
+        {
+          "sites": [
+            0,
+            3
+          ],
+          "multiplicity": 1
+        },
+        {
+          "sites": [
+            1,
+            2
+          ],
+          "multiplicity": 1
+        },
+        {
+          "sites": [
+            1,
+            3
+          ],
+          "multiplicity": 1
+        },
+        {
+          "sites": [
+            2,
+            3
+          ],
+          "multiplicity": 1
+        }
+      ],
+      "symmetry_reduced": false
+    }
+  },
+  {
+    "name": "reject a permutation exchanging the oxygen and magnesium sublattices",
+    "input": {
+      "species": [
+        "O",
+        "O",
+        "O",
+        "O",
+        "Mg"
+      ],
+      "target_species": "O",
+      "vacancy_count": 2,
+      "site_permutations": [
+        [
+          4,
+          1,
+          2,
+          3,
+          0
+        ]
+      ]
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "reject a non-bijective map",
+    "input": {
+      "species": [
+        "O",
+        "O",
+        "O",
+        "O",
+        "Mg"
+      ],
+      "target_species": "O",
+      "vacancy_count": 2,
+      "site_permutations": [
+        [
+          0,
+          0,
+          2,
+          3,
+          4
+        ]
+      ]
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "a missing target species leaves the vacancy sublattice undefined",
+    "input": {
+      "species": [
+        "O",
+        "O",
+        "O",
+        "O",
+        "Mg"
+      ],
+      "vacancy_count": 2
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  }
+]

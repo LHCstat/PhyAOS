@@ -1,0 +1,227 @@
+[
+  {
+    "name": "neutral oxygen vacancy adds the oxygen reservoir chemical potential",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": 0,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {
+        "O": -1
+      },
+      "chemical_potentials_ev": {
+        "O": -5
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "formation_energy_ev": 3.0,
+      "reservoir_term_ev": -5.0
+    }
+  },
+  {
+    "name": "substitution contains atom additions and removals",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": 0,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {
+        "O": -1,
+        "F": 1
+      },
+      "chemical_potentials_ev": {
+        "O": -5,
+        "F": -3
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "formation_energy_ev": 6.0,
+      "reservoir_term_ev": -2.0
+    }
+  },
+  {
+    "name": "add the separated alignment and finite-size correction exactly once",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": 2,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {
+        "O": -1
+      },
+      "chemical_potentials_ev": {
+        "O": -5
+      },
+      "charge_terms": {
+        "fermi_from_vbm_ev": 0.75,
+        "vbm_ev": 0.25,
+        "vbm_reference": "bulk-LOCPOT",
+        "correction_ev": 0.5,
+        "correction_reference": "FNV decomposition from defect-LOCPOT",
+        "alignment_included": false,
+        "alignment_reference": "defect versus bulk far-field potential",
+        "alignment_ev": 0.125
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "formation_energy_ev": 5.75,
+      "electron_term_ev": 2.0,
+      "alignment_term_ev": 0.25,
+      "correction_term_ev": 0.5
+    }
+  },
+  {
+    "name": "use a bundled correction for an acceptor charge state",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": -1,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {
+        "O": -1
+      },
+      "chemical_potentials_ev": {
+        "O": -5
+      },
+      "charge_terms": {
+        "fermi_from_vbm_ev": 0.75,
+        "vbm_ev": 0.25,
+        "vbm_reference": "bulk-LOCPOT",
+        "correction_ev": 0.5,
+        "correction_reference": "FNV decomposition from defect-LOCPOT",
+        "alignment_included": true,
+        "alignment_reference": "defect versus bulk far-field potential"
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "formation_energy_ev": 2.5,
+      "alignment_term_ev": 0.0
+    }
+  },
+  {
+    "name": "reject a separate shift when the correction already includes alignment",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": 2,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {
+        "O": -1
+      },
+      "chemical_potentials_ev": {
+        "O": -5
+      },
+      "charge_terms": {
+        "fermi_from_vbm_ev": 0.75,
+        "vbm_ev": 0.25,
+        "vbm_reference": "bulk-LOCPOT",
+        "correction_ev": 0.5,
+        "correction_reference": "FNV decomposition from defect-LOCPOT",
+        "alignment_included": true,
+        "alignment_reference": "defect versus bulk far-field potential",
+        "alignment_ev": 0.125
+      }
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "do not infer charge correction provenance",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": 2,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {
+        "O": -1
+      },
+      "chemical_potentials_ev": {
+        "O": -5
+      },
+      "charge_terms": {
+        "fermi_from_vbm_ev": 0.75,
+        "vbm_ev": 0.25,
+        "vbm_reference": "bulk-LOCPOT",
+        "correction_ev": 0.5,
+        "alignment_included": false,
+        "alignment_reference": "defect versus bulk far-field potential",
+        "alignment_ev": 0.125
+      }
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  },
+  {
+    "name": "reject a documented convention with reversed atom signs",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": 0,
+      "atom_change_convention": "removed-positive",
+      "atom_changes": {
+        "O": -1
+      },
+      "chemical_potentials_ev": {
+        "O": -5
+      }
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "a reported vacancy energy using the reversed sign disagrees",
+    "input": {
+      "bulk_energy_ev": -100,
+      "defect_energy_ev": -92,
+      "charge": 0,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {
+        "O": -1
+      },
+      "chemical_potentials_ev": {
+        "O": -5
+      },
+      "reported_formation_energy_ev": 13,
+      "tolerance_ev": 0.005
+    },
+    "expected": {
+      "status": "fail",
+      "formation_energy_ev": 3.0
+    }
+  },
+  {
+    "name": "decimal oxygen vacancy disagreement equal to the tolerance is accepted",
+    "input": {
+      "bulk_energy_ev": -100.0,
+      "defect_energy_ev": -94.8,
+      "charge": 0,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {"O": -1},
+      "chemical_potentials_ev": {"O": -5},
+      "reported_formation_energy_ev": 0.1,
+      "tolerance_ev": 0.1
+    },
+    "expected": {"status": "pass", "formation_energy_ev": 0.2, "reported_difference_ev": 0.1}
+  },
+  {
+    "name": "decimal oxygen vacancy disagreement beyond the tolerance is rejected",
+    "input": {
+      "bulk_energy_ev": -100.0,
+      "defect_energy_ev": -94.8,
+      "charge": 0,
+      "atom_change_convention": "added-positive",
+      "atom_changes": {"O": -1},
+      "chemical_potentials_ev": {"O": -5},
+      "reported_formation_energy_ev": 0.1,
+      "tolerance_ev": 0.09999999999999999
+    },
+    "expected": {"status": "fail", "reported_difference_ev": 0.1}
+  }
+]

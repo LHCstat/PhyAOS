@@ -80,6 +80,10 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 - 文本检索使用 SQLite FTS5，可按中文短语进行部分匹配。记录和查找也可带 --model MODEL --vector FILE。FILE 为 JSON 数组，由调用方用同一嵌入模型生成。余弦排序在本地执行。
 - handoff 优先输出冲突、待办和决策。字符预算不足时尽量保留冲突组的所有记录 ID 与来源。--output 创建新的 UTF-8 Markdown 文件，可将该文件作为 phyaos run 的任务输入。
 
+## 计算材料学技能库
+
+每个 Skill 都提供可加载的 SKILL.md、独立运行的检查脚本和可复跑用例。[技能目录和用法](skills/materials/README.md)
+
 ## 验证
 
 ~~~sh

@@ -1,0 +1,337 @@
+[
+  {
+    "name": "Force relaxation meets electronic and force thresholds",
+    "input": {
+      "incar": {
+        "IBRION": 2,
+        "NSW": 40,
+        "EDIFF": 0.00001,
+        "EDIFFG": -0.03
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": -0.000001,
+          "band_energy_change_ev": 0.000002
+        }
+      ],
+      "ionic": {
+        "steps_done": 1,
+        "max_force_ev_per_angstrom": 0.022
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "mode": "relaxation"
+    }
+  },
+  {
+    "name": "Both electronic energy differences must pass",
+    "input": {
+      "incar": {
+        "IBRION": -1,
+        "EDIFF": 0.00001
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": -0.000001,
+          "band_energy_change_ev": 0.0002
+        }
+      ]
+    },
+    "expected": {
+      "status": "fail",
+      "mode": "static"
+    }
+  },
+  {
+    "name": "Positive EDIFFG is an ionic energy condition",
+    "input": {
+      "incar": {
+        "IBRION": 2,
+        "NSW": 30,
+        "EDIFF": 0.00001,
+        "EDIFFG": 0.0005
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": 0.000001
+        },
+        {
+          "step": 2,
+          "complete": true,
+          "energy_change_ev": -0.000001,
+          "band_energy_change_ev": 0.000002
+        }
+      ],
+      "ionic": {
+        "steps_done": 2,
+        "energy_change_ev": -0.002,
+        "max_force_ev_per_angstrom": 0.0001
+      }
+    },
+    "expected": {
+      "status": "fail",
+      "mode": "relaxation"
+    }
+  },
+  {
+    "name": "MD assesses electronic steps and trajectory completion without EDIFFG",
+    "input": {
+      "incar": {
+        "IBRION": 0,
+        "NSW": 2,
+        "EDIFF": 0.00001,
+        "EDIFFG": -0.03
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": 0.000002
+        },
+        {
+          "step": 2,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": -0.000003
+        }
+      ],
+      "ionic": {
+        "steps_done": 2,
+        "max_force_ev_per_angstrom": 0.8
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "mode": "md",
+      "ionic": {
+        "status": "not_applicable",
+        "criterion": "none"
+      }
+    }
+  },
+  {
+    "name": "An incomplete excerpt does not establish convergence",
+    "input": {
+      "incar": {
+        "IBRION": 2,
+        "NSW": 40,
+        "EDIFF": 0.00001,
+        "EDIFFG": -0.03
+      },
+      "run_complete": false,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": false,
+          "energy_change_ev": -0.000001,
+          "band_energy_change_ev": 0.000002
+        }
+      ],
+      "ionic": {
+        "steps_done": 1,
+        "max_force_ev_per_angstrom": 0.01
+      }
+    },
+    "expected": {
+      "status": "unknown",
+      "mode": "relaxation"
+    }
+  },
+  {
+    "name": "A final MD electronic row cannot establish trajectory-wide SCF",
+    "input": {
+      "incar": {
+        "IBRION": 0,
+        "NSW": 2,
+        "EDIFF": 0.00001
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 2,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": 0.000002
+        }
+      ],
+      "ionic": {
+        "steps_done": 2
+      }
+    },
+    "expected": {
+      "status": "unknown",
+      "mode": "md"
+    }
+  },
+  {
+    "name": "Step-count relaxation without a convergence threshold",
+    "input": {
+      "incar": {
+        "IBRION": 2,
+        "NSW": 1,
+        "EDIFF": 0.00001,
+        "EDIFFG": 0
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": 0.000002
+        }
+      ],
+      "ionic": {
+        "steps_done": 1
+      }
+    },
+    "expected": {
+      "status": "unknown",
+      "mode": "relaxation",
+      "ionic": {
+        "status": "unknown",
+        "criterion": "fixed_steps",
+        "target_steps": 1
+      }
+    }
+  },
+  {
+    "name": "Equality with EDIFF fails the strict electronic threshold",
+    "input": {
+      "incar": {
+        "IBRION": -1,
+        "EDIFF": 0.00001
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": -0.00001,
+          "band_energy_change_ev": 1e-7
+        }
+      ]
+    },
+    "expected": {
+      "status": "fail",
+      "electronic": {
+        "status": "fail",
+        "criterion": "EDIFF",
+        "threshold_ev": 0.00001,
+        "failed_steps": [
+          1
+        ]
+      }
+    }
+  },
+  {
+    "name": "A trajectory exceeding its planned count is contradictory even in a partial capture",
+    "input": {
+      "incar": {
+        "IBRION": 0,
+        "NSW": 2,
+        "EDIFF": 0.00001
+      },
+      "run_complete": false,
+      "ionic": {
+        "steps_done": 3
+      }
+    },
+    "expected": {
+      "status": "fail",
+      "mode": "md"
+    }
+  },
+  {
+    "name": "Explicit phonon mode remains unsupported with zero ionic steps",
+    "input": {
+      "incar": {
+        "IBRION": 8,
+        "NSW": 0,
+        "EDIFF": 0.00001
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": 0.000001
+        }
+      ]
+    },
+    "expected": {
+      "status": "unknown",
+      "mode": "unsupported"
+    }
+  },
+  {
+    "name": "Explicit MD with no timestep count cannot pass as a static run",
+    "input": {
+      "incar": {
+        "IBRION": 0,
+        "NSW": 0,
+        "EDIFF": 0.00001
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": 0.000001
+        }
+      ]
+    },
+    "expected": {
+      "status": "unknown",
+      "mode": "md",
+      "ionic": {
+        "status": "not_applicable",
+        "criterion": "none"
+      }
+    }
+  },
+  {
+    "name": "Explicit MD with missing NSW cannot establish the trajectory target",
+    "input": {
+      "incar": {
+        "IBRION": 0,
+        "EDIFF": 0.00001
+      },
+      "run_complete": true,
+      "electronic_steps": [
+        {
+          "step": 1,
+          "complete": true,
+          "energy_change_ev": 0.000001,
+          "band_energy_change_ev": 0.000001
+        }
+      ],
+      "ionic": {
+        "steps_done": 1
+      }
+    },
+    "expected": {
+      "status": "unknown",
+      "mode": "md",
+      "trajectory": {
+        "status": "unknown",
+        "criterion": "NSW"
+      }
+    }
+  }
+]

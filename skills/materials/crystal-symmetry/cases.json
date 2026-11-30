@@ -1,0 +1,398 @@
+[
+  {
+    "name": "a half translation crosses a periodic boundary and swaps two equivalent sites",
+    "input": {
+      "lattice_angstrom": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          5
+        ]
+      ],
+      "sites": [
+        {
+          "species": "O",
+          "fractional": [
+            0.75,
+            0,
+            0
+          ]
+        },
+        {
+          "species": "O",
+          "fractional": [
+            0.25,
+            0,
+            0
+          ]
+        }
+      ],
+      "operations": [
+        {
+          "rotation": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "translation": [
+            0.5,
+            0,
+            0
+          ]
+        }
+      ],
+      "fractional_tolerance": 1e-06,
+      "metric_relative_tolerance": 1e-08
+    },
+    "expected": {
+      "status": "pass",
+      "site_permutations": [
+        [
+          1,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a valid lattice rotation breaks the decorated basis",
+    "input": {
+      "lattice_angstrom": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          5
+        ]
+      ],
+      "sites": [
+        {
+          "species": "O",
+          "fractional": [
+            0.75,
+            0,
+            0
+          ]
+        },
+        {
+          "species": "Ti",
+          "fractional": [
+            0.25,
+            0,
+            0
+          ]
+        }
+      ],
+      "operations": [
+        {
+          "rotation": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "translation": [
+            0.5,
+            0,
+            0
+          ]
+        }
+      ],
+      "fractional_tolerance": 1e-06,
+      "metric_relative_tolerance": 1e-08
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "an axis swap is not an isometry of the supplied orthorhombic cell",
+    "input": {
+      "lattice_angstrom": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          5
+        ]
+      ],
+      "sites": [
+        {
+          "species": "O",
+          "fractional": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "operations": [
+        {
+          "rotation": [
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "translation": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "fractional_tolerance": 1e-06,
+      "metric_relative_tolerance": 1e-08
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "hexagonal fractional rotation retains a skew lattice metric",
+    "input": {
+      "lattice_angstrom": [
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          -1,
+          1.7320508075688772,
+          0
+        ],
+        [
+          0,
+          0,
+          6
+        ]
+      ],
+      "sites": [
+        {
+          "species": "Si",
+          "fractional": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "operations": [
+        {
+          "rotation": [
+            [
+              0,
+              -1,
+              0
+            ],
+            [
+              1,
+              -1,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "translation": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "fractional_tolerance": 1e-06,
+      "metric_relative_tolerance": 1e-08
+    },
+    "expected": {
+      "status": "pass",
+      "site_permutations": [
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "two sites inside the same tolerance produce an ambiguous permutation",
+    "input": {
+      "lattice_angstrom": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          5
+        ]
+      ],
+      "sites": [
+        {
+          "species": "O",
+          "fractional": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "species": "O",
+          "fractional": [
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "operations": [
+        {
+          "rotation": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "translation": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "fractional_tolerance": 1e-06,
+      "metric_relative_tolerance": 1e-08
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  },
+  {
+    "name": "no supplied operations give no symmetry decision",
+    "input": {
+      "lattice_angstrom": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          5
+        ]
+      ],
+      "sites": [
+        {
+          "species": "O",
+          "fractional": [
+            0.75,
+            0,
+            0
+          ]
+        },
+        {
+          "species": "O",
+          "fractional": [
+            0.25,
+            0,
+            0
+          ]
+        }
+      ],
+      "operations": [],
+      "fractional_tolerance": 1e-06,
+      "metric_relative_tolerance": 1e-08
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  }
+]

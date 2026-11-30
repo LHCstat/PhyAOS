@@ -1,0 +1,27 @@
+[
+  {
+    "name": "The final three cutoffs put energy per atom within an explicit tolerance",
+    "input": {"quantity": "total energy per atom", "units": "eV/atom", "refinement_parameter": "ENCUT (eV)", "metric": "max_abs_to_finest", "tolerance": 0.003, "points": [{"level": 350, "value": -12.12}, {"level": 400, "value": -12.197}, {"level": 450, "value": -12.199}, {"level": 500, "value": -12.2}]},
+    "expected": {"status": "pass", "observed_difference": 0.003, "finest_level": 500}
+  },
+  {
+    "name": "Agreement of the last pair alone can hide an unresolved force trend",
+    "input": {"quantity": "maximum atomic force", "units": "eV/angstrom", "refinement_parameter": "ENCUT (eV)", "metric": "max_abs_to_finest", "tolerance": 0.003, "points": [{"level": 400, "value": 0.046}, {"level": 450, "value": 0.030}, {"level": 500, "value": 0.029}]},
+    "expected": {"status": "fail", "observed_difference": 0.017, "finest_level": 500}
+  },
+  {
+    "name": "Two equal numbers do not supply the three distinct refinements required by the metric",
+    "input": {"quantity": "band gap", "units": "eV", "refinement_parameter": "k mesh reciprocal density", "metric": "max_abs_to_finest", "tolerance": 0.02, "points": [{"level": 6, "value": 1.8}, {"level": 8, "value": 1.8}]},
+    "expected": {"status": "unknown"}
+  },
+  {
+    "name": "An unlabeled tolerance has no physical unit for the reported observable",
+    "input": {"quantity": "band gap", "refinement_parameter": "k mesh reciprocal density", "metric": "max_abs_to_finest", "tolerance": 0.02, "points": [{"level": 6, "value": 1.8}, {"level": 8, "value": 1.8}, {"level": 10, "value": 1.8}]},
+    "expected": {"status": "unknown"}
+  },
+  {
+    "name": "Repeated cutoff is not an independent finer calculation",
+    "input": {"quantity": "total energy per atom", "units": "eV/atom", "refinement_parameter": "ENCUT (eV)", "metric": "max_abs_to_finest", "tolerance": 0.003, "points": [{"level": 400, "value": -12.2}, {"level": 400, "value": -12.2}, {"level": 500, "value": -12.2}]},
+    "expected": {"status": "fail"}
+  }
+]

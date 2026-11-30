@@ -1,0 +1,268 @@
+[
+  {
+    "name": "Dudarev parameters follow the two ordered species groups",
+    "input": {
+      "poscar_species": [
+        "Fe",
+        "O"
+      ],
+      "potcar_species": [
+        "Fe",
+        "O"
+      ],
+      "incar": {
+        "LDAU": true,
+        "LDAUL": [
+          2,
+          -1
+        ],
+        "LDAUU": [
+          5,
+          0
+        ],
+        "LDAUJ": [
+          0.8,
+          0
+        ]
+      },
+      "target_ldau_l": [
+        2,
+        -1
+      ]
+    },
+    "expected": {
+      "status": "pass",
+      "ldau_type": 2,
+      "species_parameters": [
+        {
+          "species": "Fe",
+          "l": 2,
+          "u_eff_ev": 4.2
+        },
+        {
+          "species": "O",
+          "l": -1
+        }
+      ]
+    }
+  },
+  {
+    "name": "Linear response fields are independent spin-channel perturbations",
+    "input": {
+      "poscar_species": [
+        "Ni",
+        "O"
+      ],
+      "potcar_species": [
+        "Ni",
+        "O"
+      ],
+      "incar": {
+        "LDAU": true,
+        "LDAUTYPE": 3,
+        "LDAUL": [
+          2,
+          -1
+        ],
+        "LDAUU": [
+          0.1,
+          0
+        ],
+        "LDAUJ": [
+          -0.1,
+          0
+        ]
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "ldau_type": 3,
+      "species_parameters": [
+        {
+          "species": "Ni",
+          "l": 2,
+          "spin_up_potential_ev": 0.1,
+          "spin_down_potential_ev": -0.1
+        },
+        {
+          "species": "O",
+          "l": -1
+        }
+      ]
+    }
+  },
+  {
+    "name": "Equal element sets conceal reversed POTCAR order",
+    "input": {
+      "poscar_species": [
+        "Fe",
+        "O"
+      ],
+      "potcar_species": [
+        "O",
+        "Fe"
+      ],
+      "incar": {
+        "LDAU": true,
+        "LDAUL": [
+          2,
+          -1
+        ],
+        "LDAUU": [
+          4,
+          0
+        ],
+        "LDAUJ": [
+          0,
+          0
+        ]
+      }
+    },
+    "expected": {
+      "status": "fail",
+      "species_parameters": []
+    }
+  },
+  {
+    "name": "LDAUJ missing the oxygen group",
+    "input": {
+      "poscar_species": [
+        "Fe",
+        "O"
+      ],
+      "potcar_species": [
+        "Fe",
+        "O"
+      ],
+      "incar": {
+        "LDAU": true,
+        "LDAUL": [
+          2,
+          -1
+        ],
+        "LDAUU": [
+          4,
+          0
+        ],
+        "LDAUJ": [
+          0
+        ]
+      }
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "Correct lengths conceal the wrong correlated species",
+    "input": {
+      "poscar_species": [
+        "Fe",
+        "O"
+      ],
+      "potcar_species": [
+        "Fe",
+        "O"
+      ],
+      "incar": {
+        "LDAU": true,
+        "LDAUL": [
+          -1,
+          2
+        ],
+        "LDAUU": [
+          0,
+          4
+        ],
+        "LDAUJ": [
+          0,
+          0
+        ]
+      },
+      "target_ldau_l": [
+        2,
+        -1
+      ]
+    },
+    "expected": {
+      "status": "fail"
+    }
+  },
+  {
+    "name": "POTCAR group order was not provided",
+    "input": {
+      "poscar_species": [
+        "Fe",
+        "O"
+      ],
+      "incar": {
+        "LDAU": true,
+        "LDAUL": [
+          2,
+          -1
+        ],
+        "LDAUU": [
+          4,
+          0
+        ],
+        "LDAUJ": [
+          0,
+          0
+        ]
+      }
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  },
+  {
+    "name": "Disabled DFT+U permits repeated species groups",
+    "input": {
+      "poscar_species": [
+        "Fe",
+        "Fe",
+        "O"
+      ],
+      "potcar_species": [
+        "Fe",
+        "Fe",
+        "O"
+      ],
+      "incar": {
+        "LDAU": false
+      },
+      "target_ldau_l": [
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "expected": {
+      "status": "pass",
+      "ldau_type": null,
+      "species_parameters": []
+    }
+  },
+  {
+    "name": "Disabled DFT+U still requires correctly sized stated targets",
+    "input": {
+      "poscar_species": [
+        "Fe",
+        "O"
+      ],
+      "potcar_species": [
+        "Fe",
+        "O"
+      ],
+      "incar": {
+        "LDAU": false
+      },
+      "target_ldau_l": [
+        -1
+      ]
+    },
+    "expected": {
+      "status": "fail"
+    }
+  }
+]

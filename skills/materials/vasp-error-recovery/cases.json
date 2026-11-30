@@ -1,0 +1,132 @@
+[
+  {
+    "name": "A VASP line-search diagnostic retains the original Unicode source",
+    "input": {
+      "logs": [
+        {
+          "source": "试验/stdout",
+          "start_line": 421,
+          "text": " DAV:  8   -0.731E+02\n ZBRENT: fatal error in bracketing\n"
+        }
+      ]
+    },
+    "expected": {
+      "status": "fail",
+      "evidence": [
+        {
+          "source": "试验/stdout",
+          "line": 422,
+          "text": " ZBRENT: fatal error in bracketing",
+          "category": "ionic_line_search",
+          "severity": "fatal"
+        }
+      ]
+    }
+  },
+  {
+    "name": "A charge-mixing warning does not establish a fatal abort",
+    "input": {
+      "logs": [
+        {
+          "source": "solver.stdout",
+          "text": " BRMIX: very serious problems\n the old and the new charge density differ\n"
+        }
+      ]
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  },
+  {
+    "name": "A generic job error and missing VASP diagnostic",
+    "input": {
+      "logs": [
+        {
+          "source": "wrapper.err",
+          "text": "error: job did not produce a result\n"
+        }
+      ]
+    },
+    "expected": {
+      "status": "unknown",
+      "evidence": []
+    }
+  },
+  {
+    "name": "Normal termination evidence in a complete log",
+    "input": {
+      "logs": [
+        {
+          "source": "OUTCAR",
+          "complete": true,
+          "text": "  General timing and accounting informations for this job:\n  Total CPU time used (sec): 18.50\n"
+        }
+      ]
+    },
+    "expected": {
+      "status": "pass",
+      "evidence": [
+        {
+          "source": "OUTCAR",
+          "line": 1,
+          "text": "  General timing and accounting informations for this job:",
+          "category": "timing_footer",
+          "severity": "completion"
+        }
+      ]
+    }
+  },
+  {
+    "name": "A timing footer excerpt alone cannot clear a run",
+    "input": {
+      "logs": [
+        {
+          "source": "OUTCAR tail",
+          "text": "General timing and accounting informations for this job:\n"
+        }
+      ]
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  },
+  {
+    "name": "A diagnostic inside a VASP box retains whitespace and source line",
+    "input": {
+      "logs": [
+        {
+          "source": "stdout",
+          "start_line": 6,
+          "text": " -------------------\r\n |  Error reading item 'KPAR' from file INCAR.   |\r\n"
+        }
+      ]
+    },
+    "expected": {
+      "status": "fail",
+      "evidence": [
+        {
+          "source": "stdout",
+          "line": 7,
+          "text": " |  Error reading item 'KPAR' from file INCAR.   |",
+          "category": "incar_read",
+          "severity": "fatal"
+        }
+      ]
+    }
+  },
+  {
+    "name": "An unresolved warning carries through a timing footer",
+    "input": {
+      "logs": [
+        {
+          "source": "OUTCAR",
+          "complete": true,
+          "text": " BRMIX: very serious problems\n General timing and accounting informations for this job:\n"
+        }
+      ]
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  }
+]

@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 第一阶段 · 打通基础设施 | 01 统一 Agent 调度 → 05 个人 Agent 基准平台（不做）→ 07 跨 Agent 轨迹与回放（暂缓） | 保留范围已验收 |
 | 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 三项独立验收通过 |
-| 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 进入 14 |
+| 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 14 独立验收通过，进入 13 |
 | 第四阶段 · 探索自主科研 | 08 百 Agent 集群（不做）→ 09 AI 科学家 → 10 假设竞争 → 20 工具工厂 | 待第三阶段验收 |
 
 06、11、12、18、19 列在原文的项目清单，四阶段开发路线没有为这些项目排期。模块功能测试和单次运行诊断仍用于验收。
@@ -46,7 +46,7 @@
 
 ## 第二阶段 · 02 通用 AutoResearch
 
-已实现单文件实验循环，入口是 phyaos optimize。状态仍为第二阶段开发中。
+单文件实验循环 `phyaos optimize` 已通过第二阶段独立验收。
 
 - AutoResearch 的 train.py 在固定训练时限后调用 prepare.py 的样本外 BPB 评价。PhyAOS 借鉴固定预算、独立评分及保留最佳版本的循环，用 JSON 进程协议接入实验与评分脚本。OpenEvolve 的控制器管理候选总体、并行 worker 和评价器，留作扩展到并行或进化搜索时参考。[原项目实验流程](https://github.com/karpathy/autoresearch/blob/master/program.md) · [原项目评价函数](https://github.com/karpathy/autoresearch/blob/master/prepare.py#L312) · [OpenEvolve 控制器](https://github.com/algorithmicsuperintelligence/openevolve/blob/main/openevolve/controller.py)
 - 候选仓库只含从指定 Git 提交提取的实验源码。每轮使用 01 的 Runtime 建 worktree，继承最佳训练版本，接收近期训练反馈。评分程序和输入在运行前读取，独立进程消费固定输入、预测和墙钟用时。候选字节通过 Git blob 保持原样，避免本机 Git 属性将评分版本和追踪版本变成不同内容。
@@ -65,10 +65,10 @@
 
 ## 接续位置
 
-- 第三阶段进入 14 计算材料学技能库。完成独立验收后继续 13 自动发现物理规律。
+- 第三阶段的 14 已独立验收，接续 13 自动发现物理规律。第四阶段等待 13 独立验收。
 - 02 可在具备本地镜像的 Linux Docker 环境用 PHYAOS_DOCKER_TEST_IMAGE 启用真实容器用例。04 已验证 Claude Code CLI 到 Codex 托管子 Agent 的真实接力，Codex CLI 接收端的上次尝试仍为超时。
 
-第二阶段复核方案为 02 使用 GitHub 托管 Linux runner 运行真实 Docker 的候选、评价和超时清理用例，04 用独立新会话读取 Claude 实跑后生成的交接 Markdown。记录真实后端与包装 CLI 的验收边界。
+第二阶段收尾时，Windows 全量回归共执行 52 项，50 项通过。两项本机跳过的真实 Docker 用例均在托管 Linux 独立验收中通过。第二阶段分支已推送至 `a66b475`。[第二阶段分支](https://github.com/LHCstat/PhyAOS/tree/phase/02-self-improvement)
 
 ## 第二阶段 · 03 自进化 Skills
 
@@ -93,3 +93,16 @@
 - 真实 Claude 实跑筛选合成数据，保留 A、C、D 的偏移 −2.5、−1.5、4.0 meV。通过 memory record 写入带运行 ID 的来源，再导出 739 字符的交接文件 .phyaos/memory-handoff-demo/handoff.md。Codex 在空仓库接收该文件时请求超时。另一次 Antigravity 尝试提示需要登录。期望结果为保留 3 项，算术平均值 0 meV，已由本地端到端测试复核。
 - Windows 上的 SQLite 3.45.3 支持 FTS5。本轮全量测试执行 49 项，48 项通过、真实 Docker 用例跳过。检查了来源合并、中文检索、向量模型项目隔离、坏向量事务回滚、并发历史快照及交接预算。
 - 独立子 Agent 复跑 04 的 12 项专项测试并通过。随后由无前序上下文的 Codex 托管子 Agent 仅读取导出的 739 字符 Markdown，返回 A、C、D 共 3 项、均值 0 meV。另一子 Agent 复核了 Claude 来源、SQLite、文件 SHA-256 和接收回执。原始证据在 .phyaos/memory-handoff-demo/hosted-receiver-receipt.json。
+
+## 第三阶段 · 14 计算材料学技能库
+
+第三阶段分支为 phase/03-research。需求以原提案的 11 个计算材料 Skill 为范围。先为 VASP+U、氧空位、Wannier90 明确读入契约和可验证的科学边界。
+
+- 审查了 materials-simulation-skills 的 24 项技能。可按需直接使用上游 `convergence-study` 处理符合幂律误差假设的网格或步长序列，以及 `fair-simulation-packager` 生成文件、单位和引擎来源清单。这两项在本项目中只做了源码或契约检查。通用故障分诊采用较宽的日志关键字，VASP 版本保留了针对具体诊断的原文定位和证据要求。PhyAOS 沿用可执行 JSON 用例的设计，11 项检查器均独立实现。[上游技能清单](https://github.com/HeshamFS/materials-simulation-skills/blob/main/docs/SKILLS.md) · [收敛分析](https://github.com/HeshamFS/materials-simulation-skills/tree/main/skills/core-numerical/convergence-study) · [FAIR 打包](https://github.com/HeshamFS/materials-simulation-skills/tree/main/skills/data-management/fair-simulation-packager) · [上游许可证](https://github.com/HeshamFS/materials-simulation-skills/blob/main/LICENSE)
+- 每个目录在 skills/materials 下，包含 Agent Skills 规范的 SKILL.md、独立 Python 脚本 scripts/check.py 和 cases.json。每个脚本以 UTF-8 JSON 文件为输入，输出一份 JSON，status 为 pass、fail 或 unknown。cases.json 用 name、input 和 expected 定义可离线复跑的样例。输入对象由各 Skill 文档定义。
+- 实现分为 VASP、晶体缺陷与构型、Wannier/Slurm/科学验证三组，各组编辑独立目录。目录级集成测试将解析元数据，执行全部样例。三组实现齐备后交由未参与实现的子 Agent 验收。
+- 物理验收包括 DFT+U 元素顺序、电子与离子判据分离、带电缺陷能量记号、周期晶体对称与空位等价性、MLWF 子空间窗和哈密顿量厄米性。Slurm 辅助读取静态记录，构型枚举仅采用输入定义的几何和对称操作。
+- 实现自测包含 81 个合成案例。VASP 检查显式 MD 和声子任务的判据分支，晶体与缺陷组检查四项技能的独立运行，Wannier90 按排除后的 `num_bands` 校验活动能量窗。Wannier 组另覆盖具有虚部的在位对角元，Slurm 组分别检查作业和子步骤记录。技能跨 Agent 自动触发、真实 VASP 或 Wannier90 计算及真实 Slurm 集群尚未验证。
+- 首轮独立验收复现四个边界错误。Slurm 会略过可能属于目标作业的截断 ID，Wannier90 检查会对未按能带顺序排列的本征值给出通过，带电与中性缺陷共用的形成能比较及簇展开误差会受十进制输入的浮点舍入影响。已增加 8 个案例并修正。截断 ID 归属不明时返回 `unknown`，明确的失败仍优先。解纠缠检查要求保留本征值非降序，允许简并态。缺陷和簇展开在输出舍入前用精确数值比较，RMSE 上限采用平方比较。DFT+U 文档还补充了固定电荷密度能带的 `LMAXMIX` 检查。[Slurm 字段格式源码](https://github.com/SchedMD/slurm/blob/master/src/common/print_fields.c) · [Wannier90 能窗实现](https://github.com/wannier-developers/wannier90/blob/develop/src/disentangle.F90) · [VASP LDAU](https://vasp.at/wiki/LDAU)
+- 独立验收子 Agent 复跑 3 项专项测试及 89 个样例，并另跑 22 个独立临时输入，全部通过。确认完整记录中的失败优先于截断 ID 歧义，等能简并能带仍计数，缺陷形成能和簇展开在容差相等及刚超限时均能正确判断。[技能目录](skills/materials/README.md) · [专项测试](tests/test_materials_skills.py)
+- Windows 全量回归执行 55 项，53 项通过。两项本机跳过的真 Docker 用例已有第二阶段 Linux 通过记录。

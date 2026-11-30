@@ -1,0 +1,33 @@
+[
+  {
+    "name": "Complex on-site off-diagonal terms transpose and conjugate and opposite hoppings match",
+    "input": {"hr_text": "synthetic Wannier90 output\n2\n3\n2 1 2\n-1 0 0 1 1 0 0\n-1 0 0 2 1 0 0\n-1 0 0 1 2 -0.25 -0.1\n-1 0 0 2 2 0 0\n0 0 0 1 1 0.1 0\n0 0 0 2 1 0.2 -0.3\n0 0 0 1 2 0.2 0.3\n0 0 0 2 2 1 0\n1 0 0 1 1 0 0\n1 0 0 2 1 -0.25 0.1\n1 0 0 1 2 0 0\n1 0 0 2 2 0 0\n"},
+    "expected": {"status": "pass", "num_wann": 2, "nrpts": 3, "max_residual_ev": 0}
+  },
+  {
+    "name": "Same imaginary hopping on both opposite cells violates conjugation",
+    "input": {"hr_text": "synthetic Wannier90 output\n1\n2\n1 1\n-1 0 0 1 1 0 0.25\n1 0 0 1 1 0 0.25\n", "tolerance_ev": 0.000001},
+    "expected": {"status": "fail", "max_residual_ev": 0.5}
+  },
+  {
+    "name": "An on-site diagonal cannot have an imaginary part",
+    "input": {"hr_text": "synthetic Wannier90 output\n1\n1\n1\n0 0 0 1 1 0 0.03125\n"},
+    "expected": {"status": "fail", "max_residual_ev": 0.0625}
+  },
+  {
+    "name": "A nonzero hopping with no partner cannot establish real-space Hermiticity",
+    "input": {"hr_text": "synthetic Wannier90 output\n1\n1\n1\n1 0 0 1 1 1 0\n"},
+    "expected": {"status": "fail", "missing_pairs": [[1, 0, 0]]}
+  },
+  {
+    "name": "A Wigner-Seitz degeneracy is a strictly positive count",
+    "input": {"hr_text": "synthetic Wannier90 output\n1\n1\n0\n0 0 0 1 1 0 0\n"},
+    "expected": {"status": "fail"}
+  },
+  {
+    "name": "A shortened Hamiltonian block lacks matrix elements",
+    "input": {"hr_text": "synthetic Wannier90 output\n2\n1\n1\n0 0 0 1 1 0 0\n"},
+    "expected": {"status": "fail"}
+  },
+  {"name": "No Hamiltonian provided", "input": {}, "expected": {"status": "unknown"}}
+]

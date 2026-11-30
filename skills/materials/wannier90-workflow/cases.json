@@ -1,0 +1,47 @@
+[
+  {
+    "name": "Retained bands must follow ascending eigenvalues when disentangling",
+    "input": {"num_wann": 2, "num_bands": 4, "outer_window_ev": [0, 3], "eigenvalues_ev": [[4, 1, 2, 5]]},
+    "expected": {"status": "fail"}
+  },
+  {
+    "name": "Each outer window spans two Wannier functions after exclusions",
+    "input": {"num_wann": 2, "num_bands": 4, "original_num_bands": 5, "exclude_bands": [1], "outer_window_ev": [-2, 2], "frozen_window_ev": [-0.6, 0.6], "eigenvalues_ev": [[-4, -2, 0, 2], [-3, -0.6, 0.6, 3]]},
+    "expected": {"status": "pass", "retained_bands": 4, "checked_kpoints": 2}
+  },
+  {
+    "name": "A k-point with only one outer-window state cannot span the target rank",
+    "input": {"num_wann": 2, "num_bands": 3, "outer_window_ev": [-1, 1], "eigenvalues_ev": [[-1, 0, 2], [-2, 0, 2]]},
+    "expected": {"status": "fail", "violations": [{"kpoint": 2, "outer_count": 1, "frozen_count": 0}]}
+  },
+  {
+    "name": "Three frozen states cannot fit in a rank-two subspace",
+    "input": {"num_wann": 2, "num_bands": 3, "outer_window_ev": [-2, 2], "frozen_window_ev": [-1, 1], "eigenvalues_ev": [[-1, 0, 1]]},
+    "expected": {"status": "fail", "violations": [{"kpoint": 1, "outer_count": 3, "frozen_count": 3}]}
+  },
+  {
+    "name": "Original DFT states do not supply rank lost to band exclusions",
+    "input": {"num_wann": 4, "num_bands": 3, "original_num_bands": 5, "exclude_bands": [1, 2]},
+    "expected": {"status": "fail", "retained_bands": 3}
+  },
+  {
+    "name": "Frozen energy window must lie inside the candidate window",
+    "input": {"num_wann": 2, "num_bands": 3, "outer_window_ev": [-2, 2], "frozen_window_ev": [-3, 1]},
+    "expected": {"status": "fail"}
+  },
+  {
+    "name": "An active energy window needs eigenvalues by k-point",
+    "input": {"num_wann": 2, "num_bands": 3, "outer_window_ev": [-2, 2]},
+    "expected": {"status": "unknown"}
+  },
+  {
+    "name": "An isolated two-band manifold has the target dimension directly",
+    "input": {"num_wann": 2, "num_bands": 2},
+    "expected": {"status": "pass", "retained_bands": 2, "checked_kpoints": 0}
+  },
+  {
+    "name": "An inactive energy window cannot remove states from the isolated manifold",
+    "input": {"num_wann": 2, "num_bands": 2, "outer_window_ev": [10, 11], "eigenvalues_ev": [[-1, 1]]},
+    "expected": {"status": "pass", "retained_bands": 2, "checked_kpoints": 0}
+  }
+]

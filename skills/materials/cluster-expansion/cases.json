@@ -1,0 +1,237 @@
+[
+  {
+    "name": "normalize total energy errors with each supercell atom count",
+    "input": {
+      "training": [
+        {
+          "id": "ordered-1",
+          "group": "ordered-primitive"
+        }
+      ],
+      "holdout": [
+        {
+          "id": "disordered-1",
+          "group": "disordered-family",
+          "reference_energy": 0,
+          "predicted_energy": 0.5,
+          "atom_count": 4
+        },
+        {
+          "id": "disordered-2",
+          "group": "disordered-family",
+          "reference_energy": 1.5,
+          "predicted_energy": 1.75,
+          "atom_count": 2
+        }
+      ],
+      "energy_unit": "eV/cell",
+      "energy_reference": "mixing relative to the same end members",
+      "thresholds_mev_per_atom": {
+        "rmse": 125,
+        "max_abs_error": 150
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "rmse_mev_per_atom": 125.0,
+      "max_abs_error_mev_per_atom": 125.0
+    }
+  },
+  {
+    "name": "a decimal 100 meV residual exceeds a slightly lower decimal limit",
+    "input": {
+      "training": [{"id": "a", "group": "fit"}],
+      "holdout": [{"id": "b", "group": "test", "reference_energy": 0.3, "predicted_energy": 0.2}],
+      "energy_unit": "eV/atom",
+      "energy_reference": "shared reference",
+      "thresholds_mev_per_atom": {"max_abs_error": 99.99999999999999, "rmse": 99.99999999999999}
+    },
+    "expected": {"status": "fail", "max_abs_error_mev_per_atom": 100.0, "rmse_mev_per_atom": 100.0, "exceeded_metrics": ["max_abs_error", "rmse"]}
+  },
+  {
+    "name": "a decimal 100 meV residual meets both equal limits",
+    "input": {
+      "training": [{"id": "a", "group": "fit"}],
+      "holdout": [{"id": "b", "group": "test", "reference_energy": 0.3, "predicted_energy": 0.2}],
+      "energy_unit": "eV/atom",
+      "energy_reference": "shared reference",
+      "thresholds_mev_per_atom": {"max_abs_error": 100, "rmse": 100}
+    },
+    "expected": {"status": "pass", "max_abs_error_mev_per_atom": 100.0, "rmse_mev_per_atom": 100.0, "exceeded_metrics": []}
+  },
+  {
+    "name": "reject overlapping structure families even when structure IDs differ",
+    "input": {
+      "training": [
+        {
+          "id": "another-cell",
+          "group": "disordered-family"
+        }
+      ],
+      "holdout": [
+        {
+          "id": "disordered-1",
+          "group": "disordered-family",
+          "reference_energy": 0,
+          "predicted_energy": 0.5,
+          "atom_count": 4
+        },
+        {
+          "id": "disordered-2",
+          "group": "disordered-family",
+          "reference_energy": 1.5,
+          "predicted_energy": 1.75,
+          "atom_count": 2
+        }
+      ],
+      "energy_unit": "eV/cell",
+      "energy_reference": "mixing relative to the same end members",
+      "thresholds_mev_per_atom": {
+        "rmse": 125,
+        "max_abs_error": 150
+      }
+    },
+    "expected": {
+      "status": "fail",
+      "overlapping_groups": [
+        "disordered-family"
+      ]
+    }
+  },
+  {
+    "name": "holdout error exceeds the requested maximum absolute tolerance",
+    "input": {
+      "training": [
+        {
+          "id": "ordered-1",
+          "group": "ordered-primitive"
+        }
+      ],
+      "holdout": [
+        {
+          "id": "disordered-1",
+          "group": "disordered-family",
+          "reference_energy": 0,
+          "predicted_energy": 0.5,
+          "atom_count": 4
+        },
+        {
+          "id": "disordered-2",
+          "group": "disordered-family",
+          "reference_energy": 1.5,
+          "predicted_energy": 1.75,
+          "atom_count": 2
+        }
+      ],
+      "energy_unit": "eV/cell",
+      "energy_reference": "mixing relative to the same end members",
+      "thresholds_mev_per_atom": {
+        "rmse": 130,
+        "max_abs_error": 100
+      }
+    },
+    "expected": {
+      "status": "fail",
+      "rmse_mev_per_atom": 125.0,
+      "max_abs_error_mev_per_atom": 125.0
+    }
+  },
+  {
+    "name": "missing atom count leaves total energy residual unnormalized",
+    "input": {
+      "training": [
+        {
+          "id": "ordered-1",
+          "group": "ordered-primitive"
+        }
+      ],
+      "holdout": [
+        {
+          "id": "disordered-1",
+          "group": "disordered-family",
+          "reference_energy": 0,
+          "predicted_energy": 0.5
+        }
+      ],
+      "energy_unit": "eV/cell",
+      "energy_reference": "mixing relative to the same end members",
+      "thresholds_mev_per_atom": {
+        "rmse": 125,
+        "max_abs_error": 150
+      }
+    },
+    "expected": {
+      "status": "unknown"
+    }
+  },
+  {
+    "name": "directly compare meV per atom and detect a repeated structure ID",
+    "input": {
+      "training": [
+        {
+          "id": "disordered-1",
+          "group": "another-family"
+        }
+      ],
+      "holdout": [
+        {
+          "id": "disordered-1",
+          "group": "disordered-family",
+          "reference_energy": 0,
+          "predicted_energy": 0.5,
+          "atom_count": 4
+        },
+        {
+          "id": "disordered-2",
+          "group": "disordered-family",
+          "reference_energy": 1.5,
+          "predicted_energy": 1.75,
+          "atom_count": 2
+        }
+      ],
+      "energy_unit": "meV/atom",
+      "energy_reference": "mixing relative to the same end members",
+      "thresholds_mev_per_atom": {
+        "rmse": 125,
+        "max_abs_error": 150
+      }
+    },
+    "expected": {
+      "status": "fail",
+      "overlapping_ids": [
+        "disordered-1"
+      ]
+    }
+  },
+  {
+    "name": "preserve the per-atom denominator for intensive meV inputs",
+    "input": {
+      "training": [
+        {
+          "id": "ordered-1",
+          "group": "ordered-primitive"
+        }
+      ],
+      "holdout": [
+        {
+          "id": "disordered-1",
+          "group": "disordered-family",
+          "reference_energy": 0,
+          "predicted_energy": 125,
+          "atom_count": 4
+        }
+      ],
+      "energy_unit": "meV/atom",
+      "energy_reference": "mixing relative to the same end members",
+      "thresholds_mev_per_atom": {
+        "rmse": 125,
+        "max_abs_error": 150
+      }
+    },
+    "expected": {
+      "status": "pass",
+      "rmse_mev_per_atom": 125.0,
+      "max_abs_error_mev_per_atom": 125.0
+    }
+  }
+]

@@ -1,0 +1,57 @@
+[
+  {
+    "name": "Completed allocation and copied steps report clean scheduler exit codes",
+    "input": {"job_id": "410_2", "records": [{"JobID": "410_2", "State": "COMPLETED", "ExitCode": "0:0", "DerivedExitCode": "0:0"}, {"JobID": "410_2.batch", "State": "COMPLETED", "ExitCode": "0:0"}, {"JobID": "410_3", "State": "TIMEOUT", "ExitCode": "0:15"}]},
+    "expected": {"status": "pass", "job_state": "COMPLETED"}
+  },
+  {
+    "name": "A zero-exit batch wrapper can leave a failed computational step",
+    "input": {"job_id": "410", "records": [{"JobID": "410", "State": "COMPLETED", "ExitCode": "0:0"}, {"JobID": "410.0", "State": "FAILED", "ExitCode": "2:0"}]},
+    "expected": {"status": "fail", "failed_records": ["410.0"]}
+  },
+  {
+    "name": "A nonzero derived exit code is evidence even without the step row",
+    "input": {"job_id": "410", "records": [{"JobID": "410", "State": "COMPLETED", "ExitCode": "0:0", "DerivedExitCode": "0:9"}]},
+    "expected": {"status": "fail", "failed_records": ["410"]}
+  },
+  {
+    "name": "Time limit ended the allocation even though ExitCode is zero",
+    "input": {"job_id": "410", "records": [{"JobID": "410", "State": "TIMEOUT", "ExitCode": "0:0"}]},
+    "expected": {"status": "fail", "job_state": "TIMEOUT"}
+  },
+  {
+    "name": "A running allocation has no terminal determination",
+    "input": {"job_id": "410", "records": [{"JobID": "410", "State": "RUNNING", "ExitCode": "0:0"}]},
+    "expected": {"status": "unknown", "job_state": "RUNNING"}
+  },
+  {
+    "name": "A successful batch step alone cannot establish the job state",
+    "input": {"job_id": "410", "records": [{"JobID": "410.batch", "State": "COMPLETED", "ExitCode": "0:0"}]},
+    "expected": {"status": "unknown"}
+  },
+  {
+    "name": "A cancellation state remains readable when its reason is truncated",
+    "input": {"job_id": "410", "records": [{"JobID": "410", "State": "CANCELLED+", "ExitCode": ""}]},
+    "expected": {"status": "fail", "job_state": "CANCELLED"}
+  },
+  {
+    "name": "A truncated state prefix does not establish a completed allocation",
+    "input": {"job_id": "410", "records": [{"JobID": "410", "State": "COMPLET+", "ExitCode": "0:0"}]},
+    "expected": {"status": "unknown"}
+  },
+  {
+    "name": "A clipped row may be a failed step of an otherwise completed allocation",
+    "input": {"job_id": "123456", "records": [{"JobID": "123456", "State": "COMPLETED", "ExitCode": "0:0"}, {"JobID": "123456+", "State": "FAILED", "ExitCode": "1:0"}]},
+    "expected": {"status": "unknown", "truncated_ids": ["123456+"]}
+  },
+  {
+    "name": "A clipped step can coexist with an independently confirmed failure",
+    "input": {"job_id": "410+2", "records": [{"JobID": "410+2", "State": "COMPLETED", "ExitCode": "0:0"}, {"JobID": "410+", "State": "COMPLETED", "ExitCode": "0:0"}, {"JobID": "410+2.0", "State": "FAILED", "ExitCode": "1:0"}]},
+    "expected": {"status": "fail", "failed_records": ["410+2.0"]}
+  },
+  {
+    "name": "A clearly unrelated clipped ID does not alter a clean allocation",
+    "input": {"job_id": "410_2", "records": [{"JobID": "410_2", "State": "COMPLETED", "ExitCode": "0:0"}, {"JobID": "410_3.+", "State": "FAILED", "ExitCode": "1:0"}]},
+    "expected": {"status": "pass", "job_state": "COMPLETED"}
+  }
+]
