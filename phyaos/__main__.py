@@ -8,8 +8,9 @@ import subprocess
 import sys
 
 from . import __version__
-from .autoresearch import Lab, LabConfig, load_json
+from .autoresearch import Lab, LabConfig, MetricGuard
 from .backends import ADAPTERS
+from .experiment_runner import load_json
 from .runtime import PERMISSIONS, Runtime, Task
 
 
@@ -48,23 +49,28 @@ def main(argv: list[str] | None = None) -> int:
     optimize.add_argument("--train-cases", type=Path, required=True)
     optimize.add_argument("--holdout-cases", type=Path)
     optimize.add_argument("--iterations", type=int, default=3)
+    optimize.add_argument("--jobs", type=int, default=1, help="maximum concurrent candidates per batch")
     optimize.add_argument("--direction", choices=("min", "max"), default="min")
     optimize.add_argument("--min-improvement", type=float, default=0)
+    optimize.add_argument("--guard", action="append", default=[], metavar="METRIC:min|max[:MAX_REGRESSION]",
+                          help="limit regression on a secondary metric relative to the original")
     optimize.add_argument("--budget", type=float, default=300, help="overall wall-clock budget in seconds")
     optimize.add_argument("--step-timeout", type=float, default=90, help="per-process limit in seconds")
-    optimize.add_argument("--trust-local-code", action="store_true",
-                          help="allow local execution of candidate Python and evaluate.py")
+    execution = optimize.add_mutually_exclusive_group(required=True)
+    execution.add_argument("--trust-local-code", action="store_true",
+                           help="allow local execution of candidate Python and evaluate.py")
+    execution.add_argument("--container-image", help="run candidate and evaluator in a local Linux Docker image")
 
     args = parser.parse_args(argv)
     runtime = Runtime(args.state_dir)
     try:
         if args.command == "optimize":
-            if not args.trust_local_code:
-                parser.error("optimize requires --trust-local-code for local Python execution")
             config = LabConfig(
                 repo=args.repo, evaluator=args.evaluator, experiment=args.experiment, backend=args.backend,
-                iterations=args.iterations, direction=args.direction, min_improvement=args.min_improvement,
+                iterations=args.iterations, jobs=args.jobs, direction=args.direction,
+                min_improvement=args.min_improvement, guards=tuple(map(MetricGuard.parse, args.guard)),
                 budget_seconds=args.budget, step_timeout_seconds=args.step_timeout,
+                container_image=args.container_image,
             )
             train = load_json(args.train_cases.read_text(encoding="utf-8-sig"))
             holdout = None

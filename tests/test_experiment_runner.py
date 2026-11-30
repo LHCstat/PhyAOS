@@ -1,0 +1,108 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event
+import unittest
+from unittest.mock import patch
+
+from phyaos.experiment_runner import DockerRunner, ExperimentError, MAX_OUTPUT_BYTES, run_program
+
+
+IMAGE_ID = "sha256:" + "0" * 64
+PROGRAM = b"import json, sys; print(json.dumps({'input': json.load(sys.stdin)}))\n"
+
+
+class DockerRunnerTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.logs = Path(temporary.name) / "logs"
+
+    def test_interactive_container_uses_pinned_image_and_no_host_mount(self):
+        calls = []
+
+        def docker(command, **kwargs):
+            calls.append(command[1:])
+            output = f"linux {IMAGE_ID} 0\n" if command[1] == "image" else ""
+            return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
+
+        def attach(command, prompt, cwd, logs, timeout, *, cancel, output_limit):
+            calls.append(command[1:])
+            bootstrap = calls[1][-1]
+            result = run_python([sys.executable, "-I", "-B", "-c", bootstrap], input=prompt, cwd=logs,
+                                capture_output=True, text=True, check=True)
+            (logs / "stdout.log").write_text(result.stdout, encoding="utf-8")
+            return 0
+
+        with (patch("phyaos.experiment_runner.find_on_path", return_value="docker.exe"),
+              patch("phyaos.experiment_runner.subprocess.run", side_effect=docker),
+              patch("phyaos.experiment_runner.execute", side_effect=attach)):
+            runner = DockerRunner.resolve("user-image:tag", lambda: 5)
+            value, _ = run_program(PROGRAM, "experiment.py", [1, "中文"], self.logs,
+                                   lambda: 5, Event(), runner)
+        self.assertEqual(value, {"input": [1, "中文"]})
+        create, start, remove = calls[1:]
+        self.assertIn(IMAGE_ID, create)
+        self.assertNotIn("user-image:tag", create)
+        self.assertIn("--network=none", create)
+        self.assertIn("--pull=never", create)
+        self.assertIn("--read-only", create)
+        self.assertIn("--cap-drop=ALL", create)
+        self.assertIn("--user=65534:65534", create)
+        self.assertFalse(any(option.startswith(("--mount", "--volume", "-v")) for option in create))
+        self.assertEqual(start[:4], ["container", "start", "--attach", "--interactive"])
+        self.assertEqual(remove[:3], ["container", "rm", "--force"])
+        self.assertEqual(remove[-1], start[-1])
+
+    def test_container_is_removed_when_attached_process_times_out(self):
+        runner = DockerRunner("docker", IMAGE_ID)
+        with (patch("phyaos.experiment_runner.subprocess.run") as command,
+              patch("phyaos.experiment_runner.execute",
+                    side_effect=subprocess.TimeoutExpired(["docker"], 0.5))):
+            command.return_value = subprocess.CompletedProcess([], 0, "", "")
+            with self.assertRaisesRegex(ExperimentError, "time limit"):
+                run_program(PROGRAM, "experiment.py", [], self.logs, lambda: 5, Event(), runner)
+        create, remove = (call.args[0] for call in command.call_args_list)
+        self.assertEqual(remove[1:4], ["container", "rm", "--force"])
+        self.assertIn(f"--name={remove[-1]}", create)
+
+    def test_uncertain_creation_retries_removal_when_daemon_has_not_created_it_yet(self):
+        runner = DockerRunner("docker", IMAGE_ID)
+        missing = subprocess.CompletedProcess([], 1, "", "Error response: No such container")
+        removed = subprocess.CompletedProcess([], 0, "", "")
+        with patch("phyaos.experiment_runner.subprocess.run", side_effect=[
+            subprocess.TimeoutExpired(["docker"], 0.5), missing, removed,
+        ]) as command:
+            with self.assertRaisesRegex(ExperimentError, "time limit"):
+                run_program(PROGRAM, "experiment.py", [], self.logs, lambda: 5, Event(), runner)
+        self.assertEqual(command.call_count, 3)
+        self.assertEqual(command.call_args_list[1].args[0], command.call_args_list[2].args[0])
+
+    def test_bootstrap_passes_real_stdin_and_a_real_script_file(self):
+        from phyaos.experiment_runner import CONTAINER_BOOTSTRAP
+        from base64 import b64encode
+
+        source = b"import json, os, pathlib\nprint(json.dumps([os.read(0, 256).decode(), pathlib.Path(__file__).is_file()]))"
+        payload = json.dumps([b64encode(source).decode(), "[21]", "experiment.py"])
+        self.logs.mkdir()
+        result = run_python([sys.executable, "-I", "-B", "-c", CONTAINER_BOOTSTRAP], input=payload,
+                            cwd=self.logs, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout), ["[21]", True])
+
+    def test_logs_are_capped_while_a_program_is_running(self):
+        program = b"import sys; sys.stdout.buffer.write(b'x' * (8 * 1024 * 1024))\n"
+        with self.assertRaisesRegex(ExperimentError, "output limit"):
+            run_program(program, "experiment.py", [], self.logs, lambda: 10, Event())
+        self.assertLessEqual((self.logs / "stdout.log").stat().st_size, MAX_OUTPUT_BYTES)
+
+    @unittest.skipUnless(os.getenv("PHYAOS_DOCKER_TEST_IMAGE"), "no local Docker test image requested")
+    def test_live_docker_image_runs_a_standalone_program(self):
+        runner = DockerRunner.resolve(os.environ["PHYAOS_DOCKER_TEST_IMAGE"], lambda: 30)
+        payload, _ = run_program(PROGRAM, "experiment.py", [3], self.logs, lambda: 30, Event(), runner)
+        self.assertEqual(payload, {"input": [3]})
+
+
+run_python = subprocess.run

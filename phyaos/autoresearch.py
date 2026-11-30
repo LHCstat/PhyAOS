@@ -1,6 +1,8 @@
 """A bounded, single-file experiment loop with independent JSON scoring."""
 
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict, dataclass
+from functools import partial
 from hashlib import sha256
 import json
 import math
@@ -8,16 +10,38 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from threading import Event
 from time import monotonic
 from uuid import uuid4
 
-from .backends import ADAPTERS, finite_float
-from .runtime import MAX_TIMEOUT_SECONDS, Runtime, Task, execute, git, git_bytes, now, remaining_time, write_json
+from .backends import ADAPTERS
+from .experiment_runner import DockerRunner, ExperimentError, run_program
+from .runtime import MAX_TIMEOUT_SECONDS, Runtime, Task, git, git_bytes, now, remaining_time, write_json
 
 
 EXPERIMENT = "experiment.py"
-MAX_OUTPUT_BYTES = 5 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class MetricGuard:
+    name: str
+    direction: str
+    max_regression: float = 0
+
+    def __post_init__(self):
+        if not self.name.strip() or self.direction not in ("min", "max"):
+            raise ValueError("Guard requires a metric name and min or max")
+        if not math.isfinite(self.max_regression) or self.max_regression < 0:
+            raise ValueError("Guard regression allowance must be finite and nonnegative")
+
+    @classmethod
+    def parse(cls, value: str):
+        pieces = value.split(":")
+        if len(pieces) == 2:
+            return cls(*pieces)
+        if len(pieces) == 3:
+            return cls(*pieces[:2], float(pieces[2]))
+        raise ValueError("Expected METRIC:min|max[:MAX_REGRESSION]")
 
 
 @dataclass(frozen=True)
@@ -31,12 +55,17 @@ class LabConfig:
     min_improvement: float = 0
     budget_seconds: float = 300
     step_timeout_seconds: float = 90
+    jobs: int = 1
+    guards: tuple[MetricGuard, ...] = ()
+    container_image: str | None = None
 
     def __post_init__(self):
         if self.backend not in ADAPTERS or self.direction not in ("min", "max"):
             raise ValueError("Unknown backend or score direction")
-        if self.iterations < 1:
-            raise ValueError("At least one iteration is required")
+        if self.iterations < 1 or self.jobs < 1:
+            raise ValueError("Iteration and job counts must be positive")
+        if len({guard.name for guard in self.guards}) != len(self.guards):
+            raise ValueError("Guard metric names must be unique")
         if self.experiment.is_absolute() or self.experiment.anchor or ".." in self.experiment.parts:
             raise ValueError("Experiment path must be relative to the source repository")
         if not math.isfinite(self.min_improvement) or self.min_improvement < 0:
@@ -46,16 +75,24 @@ class LabConfig:
                 raise ValueError("Time budgets must be positive and no longer than 24 hours")
 
 
-class ExperimentError(ValueError):
-    """The candidate or evaluator could not produce a usable result."""
-
-
-def load_json(source: str):
-    return json.loads(source, parse_float=finite_float, parse_constant=finite_float)
-
-
 def improvement(candidate: float, reference: float, direction: str) -> float:
     return reference - candidate if direction == "min" else candidate - reference
+
+
+def numeric_score(value) -> bool:
+    return type(value) in (int, float) and -sys.float_info.max <= value <= sys.float_info.max
+
+
+def guard_violations(baseline: dict, candidate: dict, guards: tuple[MetricGuard, ...]) -> list[str]:
+    violations = []
+    for guard in guards:
+        original = baseline["metrics"].get(guard.name)
+        current = candidate["metrics"].get(guard.name)
+        if not numeric_score(original) or not numeric_score(current):
+            raise ExperimentError(f"Evaluator must provide finite numeric metric {guard.name!r}")
+        if improvement(current, original, guard.direction) < -guard.max_regression:
+            violations.append(guard.name)
+    return violations
 
 
 def json_digest(value) -> str:
@@ -67,61 +104,73 @@ class Budget:
     def __init__(self, config: LabConfig):
         self.deadline = monotonic() + config.budget_seconds
         self.limit = config.step_timeout_seconds
+        self.cancel = Event()
 
     def remaining(self) -> float:
+        if self.cancel.is_set():
+            raise KeyboardInterrupt
         return remaining_time(self.limit, self.deadline)
 
 
-def run_program(source: bytes, filename: str, request, logs: Path, budget: Budget):
-    logs.mkdir(parents=True)
-    with TemporaryDirectory(dir=logs) as directory:
-        sandbox = Path(directory)
-        (sandbox / filename).write_bytes(source)
-        start = monotonic()
-        try:
-            status = execute([sys.executable, "-I", filename], json.dumps(request, allow_nan=False),
-                             sandbox, logs, budget.remaining())
-        except subprocess.TimeoutExpired as error:
-            raise ExperimentError(f"{filename} exceeded its time limit") from error
-        elapsed = monotonic() - start
-    if status:
-        raise ExperimentError(f"{filename} exited with code {status}")
-    try:
-        output = logs / "stdout.log"
-        if output.stat().st_size > MAX_OUTPUT_BYTES:
-            raise ExperimentError(f"{filename} emitted more than 5 MiB")
-        return load_json(output.read_text(encoding="utf-8-sig")), elapsed
-    except (UnicodeError, RecursionError, json.JSONDecodeError) as error:
-        raise ExperimentError(f"{filename} must emit one JSON value") from error
-    except ValueError as error:
-        if isinstance(error, ExperimentError):
-            raise
-        raise ExperimentError(f"{filename} emitted a nonfinite value") from error
-
-
-def score_candidate(source: bytes, scorer: bytes, cases, split: str, logs: Path, budget: Budget) -> dict:
-    predictions, elapsed = run_program(source, EXPERIMENT, cases, logs / "experiment", budget)
+def score_candidate(source: bytes, scorer: bytes, cases, split: str, logs: Path,
+                    budget: Budget, runner: DockerRunner | None) -> dict:
+    predictions, elapsed = run_program(source, EXPERIMENT, cases, logs / "experiment",
+                                       budget.remaining, budget.cancel, runner)
     request = {"cases": cases, "predictions": predictions, "split": split, "elapsed_seconds": elapsed}
-    result, _ = run_program(scorer, "evaluate.py", request, logs / "evaluator", budget)
+    result, _ = run_program(scorer, "evaluate.py", request, logs / "evaluator",
+                            budget.remaining, budget.cancel, runner)
     if not isinstance(result, dict):
         raise ExperimentError("evaluate.py must emit an object")
     score = result.get("score")
     metrics = result.get("metrics", {})
-    if type(score) not in (int, float) or not -sys.float_info.max <= score <= sys.float_info.max:
+    if not numeric_score(score):
         raise ExperimentError("evaluate.py must emit a finite numeric score")
     if not isinstance(metrics, dict):
         raise ExperimentError("evaluate.py metrics must be an object")
     return {"score": score, "metrics": metrics, "elapsed_seconds": elapsed}
 
 
-def record_commit(repo: Path, source: bytes, label: str, *, deadline: float | None = None) -> str:
+def record_commit(repo: Path, source: bytes, label: str, *, parent: str | None,
+                  deadline: float | None = None) -> str:
     (repo / EXPERIMENT).write_bytes(source)
     blob_id = git(repo, "hash-object", "-w", "--no-filters", "--", EXPERIMENT, deadline=deadline)
     git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob_id},{EXPERIMENT}", deadline=deadline)
-    git(repo, "-c", "user.name=PhyAOS", "-c", "user.email=phyaos@example.invalid",
-        "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={repo / 'disabled-hooks'}",
-        "commit", "-qm", label, deadline=deadline)
-    return git(repo, "rev-parse", "HEAD", deadline=deadline)
+    tree = git(repo, "write-tree", deadline=deadline)
+    parents = [] if parent is None else ["-p", parent]
+    commit = git(repo, "-c", "user.name=PhyAOS", "-c", "user.email=phyaos@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit-tree", tree, *parents, "-m", label,
+                 deadline=deadline)
+    try:
+        git(repo, "-c", f"core.hooksPath={repo / 'disabled-hooks'}", "update-ref", "-m", label,
+            "HEAD", commit, parent or "0" * len(commit), deadline=deadline)
+    except subprocess.TimeoutExpired:
+        if git(repo, "rev-parse", "--verify", "HEAD", deadline=monotonic() + 5) != commit:
+            raise
+    return commit
+
+
+def execute_batch(numbers: range, trial, budget: Budget, completed: dict):
+    if len(numbers) == 1:
+        return [trial(numbers.start)]
+    futures = {}
+    try:
+        with ThreadPoolExecutor(max_workers=len(numbers)) as pool:
+            try:
+                for number in numbers:
+                    futures[pool.submit(trial, number)] = number
+                for future in as_completed(futures):
+                    completed[futures[future]] = future.result()
+            except BaseException:
+                budget.cancel.set()
+                for future in futures:
+                    future.cancel()
+                raise
+    except BaseException:
+        for future, number in futures.items():
+            if future.done() and not future.cancelled() and future.exception() is None:
+                completed[number] = future.result()
+        raise
+    return [completed[number] for number in numbers]
 
 
 class Lab:
@@ -155,6 +204,9 @@ class Lab:
             "direction": config.direction, "min_improvement": config.min_improvement,
             "budget_seconds": config.budget_seconds, "step_timeout_seconds": config.step_timeout_seconds,
             "iterations": config.iterations, "evaluator_sha256": sha256(scorer).hexdigest(),
+            "jobs": config.jobs, "guards": [asdict(guard) for guard in config.guards],
+            "execution": {"mode": "docker" if config.container_image is not None else "local",
+                          "image": config.container_image, "image_id": None},
             "problem_sha256": sha256(problem.encode("utf-8")).hexdigest(),
             "train_cases_sha256": json_digest(train_cases),
             "holdout_cases_sha256": json_digest(holdout_cases) if holdout_cases is not None else None,
@@ -164,6 +216,10 @@ class Lab:
         write_json(report_path, report)
         selected_source = original
         try:
+            runner = None
+            if config.container_image is not None:
+                runner = DockerRunner.resolve(config.container_image, budget.remaining)
+                report["execution"]["image_id"] = runner.image_id
             git(proposal_repo, "init", "-q", "--template=", deadline=budget.deadline)
             git(proposal_repo, "config", "core.autocrlf", "false", deadline=budget.deadline)
             attributes = proposal_repo / ".git" / "info" / "attributes"
@@ -171,24 +227,47 @@ class Lab:
             attributes.write_text(f"{EXPERIMENT} -text !eol !filter !working-tree-encoding -ident\n",
                                   encoding="ascii")
             baseline_commit = record_commit(proposal_repo, original, "Record original experiment",
-                                            deadline=budget.deadline)
+                                            parent=None, deadline=budget.deadline)
             training_score = score_candidate(original, scorer, train_cases, "train",
-                                             directory / "baseline", budget)
+                                             directory / "baseline", budget, runner)
             baseline = {"commit": baseline_commit, **training_score}
             report["baseline"] = report["selected"] = baseline
+            guard_violations(baseline, baseline, config.guards)
             write_json(report_path, report)
-            for number in range(1, config.iterations + 1):
+            for start in range(1, config.iterations + 1, config.jobs):
+                numbers = range(start, min(start + config.jobs, config.iterations + 1))
                 reference = report["selected"]
-                outcome, candidate = self._trial(
-                    runtime, proposal_repo, config, problem, reference, selected_source,
-                    scorer, train_cases, directory / f"attempt-{number}", budget, report["attempts"],
+                trial = partial(
+                    self._trial, runtime, proposal_repo, config, problem, baseline, reference,
+                    selected_source, scorer, train_cases, directory, budget, runner, report["attempts"],
                 )
-                report["attempts"].append({"number": number, **outcome})
-                if outcome["decision"] == "accepted":
-                    report["selected"] = outcome["candidate"]
-                    selected_source = candidate
-                if outcome["agent_status"] == "unavailable":
-                    report.update(status="unavailable", error=outcome["error"])
+                completed = {}
+                try:
+                    batch = execute_batch(numbers, trial, budget, completed)
+                except BaseException:
+                    for number in sorted(completed):
+                        outcome, _ = completed[number]
+                        if outcome["decision"] == "eligible":
+                            outcome["decision"] = "batch_aborted"
+                        report["attempts"].append(outcome)
+                    raise
+                report["attempts"].extend(outcome for outcome, _ in batch)
+                eligible = [(outcome, source) for outcome, source in batch if outcome["decision"] == "eligible"]
+                if eligible:
+                    for outcome, _ in eligible:
+                        outcome["decision"] = "superseded"
+                    sign = 1 if config.direction == "max" else -1
+                    winner, source = max(eligible, key=lambda entry: sign * entry[0]["candidate"]["score"])
+                    score = winner["candidate"]["score"]
+                    winner["decision"] = "promotion_failed"
+                    commit = record_commit(proposal_repo, source, f"Accept training score {score}",
+                                           parent=reference["commit"], deadline=budget.deadline)
+                    winner["decision"] = "accepted"
+                    winner["candidate"]["commit"] = commit
+                    report["selected"] = winner["candidate"]
+                    selected_source = source
+                if all(outcome["agent_status"] == "unavailable" for outcome, _ in batch):
+                    report.update(status="unavailable", error=batch[0][0]["error"])
                     break
                 write_json(report_path, report)
             if report["status"] == "running":
@@ -197,26 +276,30 @@ class Lab:
                     report.update(status="failed", error="Every agent attempt failed")
             if report["status"] == "running" and holdout_cases is not None:
                 holdout_base = score_candidate(original, scorer, holdout_cases, "holdout",
-                                               directory / "holdout-baseline", budget)
+                                               directory / "holdout-baseline", budget, runner)
+                guard_violations(holdout_base, holdout_base, config.guards)
                 holdout_pick = holdout_base
                 candidate_error = None
+                violations = []
                 if report["selected"]["commit"] != baseline_commit:
                     try:
                         holdout_pick = score_candidate(selected_source, scorer, holdout_cases, "holdout",
-                                                       directory / "holdout-candidate", budget)
+                                                       directory / "holdout-candidate", budget, runner)
+                        violations = guard_violations(holdout_base, holdout_pick, config.guards)
                     except ExperimentError as error:
                         holdout_pick = None
                         candidate_error = str(error)
                 regressed = holdout_pick is not None and improvement(
                     holdout_pick["score"], holdout_base["score"], config.direction
                 ) < 0
-                fallback = regressed or candidate_error is not None
+                fallback = regressed or candidate_error is not None or bool(violations)
                 if fallback:
                     selected_source = original
                     report["selected"] = baseline
                 report["holdout"] = {
                     "baseline": holdout_base, "candidate": holdout_pick, "regressed": regressed,
                     "candidate_error": candidate_error,
+                    "guard_violations": violations,
                     "selected": holdout_base if fallback else holdout_pick,
                 }
             if report["status"] == "running":
@@ -230,15 +313,16 @@ class Lab:
             status = "timed_out" if monotonic() >= budget.deadline else "failed"
             report.update(status=status, error=str(error))
         except (OSError, ValueError) as error:
-            report.update(status="failed", error=str(error))
+            expired = isinstance(error, ExperimentError) and monotonic() >= budget.deadline
+            report.update(status="timed_out" if expired else "failed", error=str(error))
         if report["status"] == "completed":
             (directory / "best_experiment.py").write_bytes(selected_source)
         report["finished_at"] = now()
         write_json(report_path, report)
         return report
 
-    def _trial(self, runtime, repo, config, problem, reference, reference_source,
-               scorer, cases, logs, budget, history):
+    def _trial(self, runtime, repo, config, problem, baseline, reference, reference_source,
+               scorer, cases, directory, budget, runner, history, number):
         previous_trials = [
             {"number": entry["number"], "decision": entry["decision"],
              "score": entry["candidate"]["score"] if entry["candidate"] else None}
@@ -248,17 +332,21 @@ class Lab:
             f"{problem.strip()}\n\nModify only the root {EXPERIMENT}. "
             "Keep it a standalone Python script that reads one JSON value from stdin "
             "and outputs one JSON value on stdout. Do not change the input/output protocol.\n"
+            f"Candidate {number} of {config.iterations}. Explore an independent approach.\n"
             f"Scoring is independent. Direction: {config.direction}. "
             f"Current training score: {reference['score']}. "
             f"Current metrics: {json.dumps(reference['metrics'], ensure_ascii=True)}.\n"
+            f"Metric guards relative to the original: {json.dumps([asdict(g) for g in config.guards])}.\n"
             f"Previous training trials: {json.dumps(previous_trials)}.\n"
             "Leave the proposed change in the worktree and briefly describe it.\n"
         )
         task = Task(prompt, config.backend, repo, "workspace-write", budget.remaining())
-        result = runtime.run(task, base_commit=reference["commit"], deadline=budget.deadline)
-        outcome = {"agent_run_id": result.run_id, "agent_status": result.status,
+        result = runtime.run(task, base_commit=reference["commit"], deadline=budget.deadline,
+                             cancel=budget.cancel)
+        outcome = {"number": number, "agent_run_id": result.run_id, "agent_status": result.status,
                    "base_commit": reference["commit"],
-                   "decision": "agent_failed", "error": result.error, "candidate": None}
+                   "decision": "agent_failed", "error": result.error, "candidate": None,
+                   "guard_violations": []}
         if result.status == "interrupted":
             raise KeyboardInterrupt
         if result.status != "succeeded":
@@ -273,14 +361,14 @@ class Lab:
                 outcome["decision"] = "unchanged"
                 return outcome, reference_source
             outcome["candidate_sha256"] = sha256(source).hexdigest()
-            score = score_candidate(source, scorer, cases, "train", logs, budget)
+            score = score_candidate(source, scorer, cases, "train",
+                                    directory / f"attempt-{number}", budget, runner)
+            outcome["guard_violations"] = guard_violations(baseline, score, config.guards)
         except (ExperimentError, FileNotFoundError) as error:
             outcome.update(decision="evaluation_failed", error=str(error))
             return outcome, reference_source
         delta = improvement(score["score"], reference["score"], config.direction)
         outcome.update(decision="rejected", candidate={"commit": None, **score})
-        if delta > 0 and delta >= config.min_improvement:
-            commit = record_commit(repo, source, f"Accept training score {score['score']}",
-                                   deadline=budget.deadline)
-            outcome.update(decision="accepted", candidate={"commit": commit, **score})
+        if delta > 0 and delta >= config.min_improvement and not outcome["guard_violations"]:
+            outcome["decision"] = "eligible"
         return outcome, source

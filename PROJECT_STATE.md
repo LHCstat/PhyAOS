@@ -9,7 +9,7 @@
 | 阶段 | 范围 | 进度 |
 | --- | --- | --- |
 | 第一阶段 · 打通基础设施 | 01 统一 Agent 调度 → 05 个人 Agent 基准平台（不做）→ 07 跨 Agent 轨迹与回放（暂缓） | 保留范围已验收 |
-| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 02 已有单实验 MVP，03、04 待开始 |
+| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 02 已完成三类实验回放，Docker 真机验收待补，03 开始设计 |
 | 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 待第二阶段验收 |
 | 第四阶段 · 探索自主科研 | 08 百 Agent 集群（不做）→ 09 AI 科学家 → 10 假设竞争 → 20 工具工厂 | 待第三阶段验收 |
 
@@ -43,7 +43,7 @@
 
 ## 第二阶段 · 02 通用 AutoResearch
 
-已实现单文件循环，入口是 phyaos optimize。状态仍为第二阶段开发中。
+已实现单文件实验循环，入口是 phyaos optimize。状态仍为第二阶段开发中。
 
 - AutoResearch 的 train.py 在固定训练时限后调用 prepare.py 的样本外 BPB 评价。PhyAOS 借鉴固定预算、独立评分及保留最佳版本的循环，用 JSON 进程协议接入实验与评分脚本。OpenEvolve 的控制器管理候选总体、并行 worker 和评价器，留作扩展到并行或进化搜索时参考。[原项目实验流程](https://github.com/karpathy/autoresearch/blob/master/program.md) · [原项目评价函数](https://github.com/karpathy/autoresearch/blob/master/prepare.py#L312) · [OpenEvolve 控制器](https://github.com/algorithmicsuperintelligence/openevolve/blob/main/openevolve/controller.py)
 - 候选仓库只含从指定 Git 提交提取的实验源码。每轮使用 01 的 Runtime 建 worktree，继承最佳训练版本，接收近期训练反馈。评分程序和输入在运行前读取，独立进程消费固定输入、预测和墙钟用时。候选字节通过 Git blob 保持原样，避免本机 Git 属性将评分版本和追踪版本变成不同内容。
@@ -51,10 +51,15 @@
 - 超时限制同时作用于 Git、后端和评分步骤。Windows 下共享标准运行目录，避免深层嵌套 worktree 引发 Git 路径长度错误。每次报告持久化备选源码与输入摘要；用户源仓库只读。
 - 真实 Claude 在临时 worktree 生成了二次函数候选。检查代码后，用本地 02 流程回放实际候选，训练绝对误差总和由 40 降到 0，留出绝对误差总和由 506 降到 0。生成与评分是两个步骤，原始记录保存在忽略的 .phyaos/auth-smoke/ 和 .phyaos/replayed-lab/。
 - 2026-11-30 在 Windows 上运行 python -m unittest discover -s tests -v，共 19 项通过。覆盖候选受理、退步与失败回退、留出集评分失败、Git 版本字节一致性、缺少后端和共享时限。Python wheel 已成功构建。
-- 当前版本适用于显式授权的可信本地 Python 执行，候选和评价器共享宿主访问权限。留出输入不随任务提交，文件级访问边界取决于运行环境。
+- 可信本地模式要求显式授权，候选和评价器使用宿主进程权限。留出输入不随任务提交，Agent 进程的文件访问边界取决于后端沙箱。
+- 已加入批次并行和可重复配置的次指标约束。同批按主分数确定唯一赢家，平分取候选编号较小者，仅协调进程更新 Git。次指标分别对照训练和留出集上的原始版本。互斥地选择可信本地执行或 Docker。
+- Docker 路径固定本地 Linux 镜像 ID，候选和评分分别在无网络、无宿主目录挂载的受限容器中执行。载荷经标准输入进入容器临时目录， stdout 和 stderr 各限制 5 MiB，正常、超时及异常路径均尝试清理。未确认创建结果时按容器名重试清理并记录异常。安装的 Docker 引擎是实际验收的外部依赖。[Docker 创建](https://docs.docker.com/reference/cli/docker/container/create/) · [Docker 启动](https://docs.docker.com/reference/cli/docker/container/start/)
+- 独立审查后调整了并行异常处理、Git 提交边界和 Docker 标准输入。异常批次保留已返回的结果且不晋升候选。Git 先生成提交再按原基线比较并更新引用，客户端超时后按实际引用核对。容器内的脚本和 fd 0 与本地协议一致。
+- 三个示例均由真实 Claude 生成候选，再在源码审核后回放完整评分流程。信号去噪的训练绝对误差从 118 降到 0，留出误差从 120 降到 0。图最短路的训练和留出错误数均由 2 降到 0。生成和评分分开执行，本机没有 Docker、Podman 或 WSL 发行版，容器验证目前覆盖命令、载荷、清理模拟与本地子进程。两个新增示例的本地原始记录在 .phyaos/demo-proposals/ 和 .phyaos/demo-replays/。
+- 2026-11-30 的扩展验证包含 28 项通过、1 项真实 Docker 用例跳过。随后单独通过了 Git 引用更新已生效但客户端超时的回归用例。
 
 ## 接续位置
 
-- 02 待做隔离候选运行、多个评价指标的选择策略、并行搜索及另外两个领域的可复现实验。先对照原文的 02 验收范围完成并复核。
+- 02 的可用 Docker 引擎实跑仍待验收，在具备本地镜像的 Linux Docker 环境用 PHYAOS_DOCKER_TEST_IMAGE 启用真实容器用例。
 - 03 从失败样例、候选 Skill 版本、回归用例和经审核发布做最小闭环。回归用例随 Skill 管理。个人 Agent 基准平台属于已排除的 05。
 - 04 随后验证跨 Agent 的状态保存、来源追踪和交接。第二阶段结束后进入第三阶段。

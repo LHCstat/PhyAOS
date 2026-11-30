@@ -3,10 +3,12 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from unittest.mock import patch
 
-from phyaos.autoresearch import Lab, LabConfig, record_commit
+from phyaos.autoresearch import Budget, Lab, LabConfig, execute_batch, record_commit
+from phyaos.runtime import git as runtime_git
 
 
 EXPERIMENT = 'import json, sys\nprint(json.dumps([{} for x in json.load(sys.stdin)]))\n'
@@ -120,8 +122,102 @@ class AutoResearchTests(unittest.TestCase):
         attributes.write_text("experiment.py text\n", encoding="utf-8")
         self.git("config", "core.attributesfile", str(attributes))
         source = b"print('scored bytes')\r\n"
-        commit = record_commit(self.repo, source, "accepted")
+        commit = record_commit(self.repo, source, "accepted", parent=self.git("rev-parse", "HEAD"))
         stored = subprocess.check_output(
             ["git", "-C", str(self.repo), "cat-file", "blob", f"{commit}:experiment.py"]
         )
         self.assertEqual(stored, source)
+
+    def test_committed_winner_is_reconciled_when_the_ref_update_client_times_out(self):
+        parent = self.git("rev-parse", "HEAD")
+
+        def uncertain_git(repo, *arguments, deadline=None):
+            value = runtime_git(repo, *arguments, deadline=deadline)
+            if "update-ref" in arguments:
+                raise subprocess.TimeoutExpired(list(arguments), 1)
+            return value
+
+        with patch("phyaos.autoresearch.git", side_effect=uncertain_git):
+            winner = record_commit(self.repo, b"print('winner')\n", "accepted", parent=parent)
+        self.assertEqual(winner, self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.git("rev-parse", "HEAD^"), parent)
+
+    def test_parallel_trials_share_a_baseline_and_commit_only_the_best(self):
+        script = self.root / "two_workers.py"
+        script.write_text(
+            "import json, pathlib, re, sys, time\n"
+            "prompt = sys.stdin.buffer.read().decode('utf-8')\n"
+            "number = int(re.search(r'Candidate (\\d+) of 2', prompt)[1])\n"
+            "markers = pathlib.Path(sys.argv[1])\n"
+            "(markers / f'active-{number}').touch()\n"
+            "deadline = time.monotonic() + 5\n"
+            "while not (markers / f'active-{3 - number}').exists():\n"
+            "    if time.monotonic() >= deadline:\n"
+            "        raise RuntimeError('other trial did not run concurrently')\n"
+            "    time.sleep(0.03)\n"
+            f"program = {EXPERIMENT!r}\n"
+            "pathlib.Path('experiment.py').write_text(program.format('x ** 2' if number == 2"
+            " else 'x ** 2 + 1'), encoding='utf-8')\n"
+            "print(json.dumps({'type':'result','subtype':'success','result':'changed'}))\n",
+            encoding="utf-8",
+        )
+        command = [sys.executable, str(script), str(self.root)]
+        report = self.optimize(command, command, jobs=2)
+        self.assertEqual(report["status"], "completed", report)
+        self.assertEqual([item["decision"] for item in report["attempts"]], ["superseded", "accepted"])
+        self.assertEqual({item["base_commit"] for item in report["attempts"]}, {report["baseline"]["commit"]})
+        self.assertEqual(report["selected"]["score"], 0)
+        latest = Path(report["directory"]) / "versions"
+        count = subprocess.check_output(
+            ["git", "-C", str(latest), "rev-list", "--count", "HEAD"], text=True
+        ).strip()
+        self.assertEqual(count, "2")
+
+    def test_parallel_worker_error_cancels_an_earlier_active_worker(self):
+        config = LabConfig(self.repo, self.evaluator, "claude", iterations=2, jobs=2)
+        budget = Budget(config)
+        active = Event()
+        completed = {}
+
+        def trial(number):
+            if number == 1:
+                active.set()
+                if not budget.cancel.wait(2):
+                    raise TimeoutError("first worker did not receive cancellation")
+                return "stopped"
+            if not active.wait(2):
+                raise TimeoutError("first worker never started")
+            raise OSError("worker health check failed")
+
+        with self.assertRaisesRegex(OSError, "worker health check failed"):
+            execute_batch(range(1, 3), trial, budget, completed)
+        self.assertEqual(completed, {1: "stopped"})
+
+    def test_metric_guard_rejects_training_regression_despite_a_better_score(self):
+        from phyaos.autoresearch import MetricGuard
+
+        self.evaluator.write_text(
+            EVALUATOR.replace('"cases": len(expected)', '"peak": max(predictions)'), encoding="utf-8"
+        )
+        report = self.optimize(
+            self.proposal("more_accurate", EXPERIMENT.format("x ** 2")),
+            guards=(MetricGuard("peak", "min"),),
+        )
+        attempt = report["attempts"][0]
+        self.assertEqual(attempt["candidate"]["score"], 0)
+        self.assertEqual(attempt["decision"], "rejected")
+        self.assertEqual(attempt["guard_violations"], ["peak"])
+        self.assertEqual(report["selected"]["commit"], report["baseline"]["commit"])
+
+    def test_metric_guard_is_also_checked_against_the_original_holdout(self):
+        from phyaos.autoresearch import MetricGuard
+
+        self.evaluator.write_text(
+            EVALUATOR.replace('"cases": len(expected)', '"overshoots": sum(a > b for a, b in zip(predictions, expected))'),
+            encoding="utf-8",
+        )
+        proposal = self.proposal("overshoot", EXPERIMENT.format("x ** 2 + (1 if x > 200 else 0)"))
+        report = self.optimize(proposal, guards=(MetricGuard("overshoots", "min"),))
+        self.assertEqual(report["attempts"][0]["decision"], "accepted")
+        self.assertEqual(report["holdout"]["guard_violations"], ["overshoots"])
+        self.assertEqual(report["selected"]["commit"], report["baseline"]["commit"])

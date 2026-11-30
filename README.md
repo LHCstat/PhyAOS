@@ -38,8 +38,11 @@ python -m phyaos optimize examples/autoresearch/problem.md --backend claude --re
 - 实验源码必须已被 Git 跟踪。默认读取仓库根目录的 experiment.py，也可用 --experiment 指定相对路径。Agent 的候选仓库中，这个文件统一命名为 experiment.py。
 - 候选从标准输入读入一份 JSON，并向标准输出写入一份 JSON 预测。评价程序从标准输入接收含 cases、predictions、split 和 elapsed_seconds 的 JSON 对象，输出包含有限数值 score 的对象，可附加 metrics 对象。elapsed_seconds 包含进程启动时间，日志应写到标准错误。
 - --direction 选择最小化或最大化，默认最小化。--min-improvement 是接受改进的最低幅度。--iterations、--budget 和 --step-timeout 分别约束尝试数、总墙钟预算和单步进程。输入预检完成后开始计时，循环内 Git 与执行步骤共用剩余预算，进程清理可能产生少量额外耗时。
+- --jobs 控制每批同时运行的候选数，默认 1。同批候选基于同一个提交。以主分数选择唯一赢家，分数相同取编号较小的候选。没有合格候选时，下一批继续使用原提交。并行运行测得的墙钟时间包含资源竞争。
+- 可以重复使用 --guard METRIC:min|max[:MAX_REGRESSION]。每项次指标在训练和留出集上分别参照原始版本，允许的退步默认为零。例如信号示例使用 --guard endpoint_changes:min。
 - evaluate.py 与用例在循环开始时读取，按独立进程执行。候选 Git 历史只接收 experiment.py。其他改动留在该次 Agent worktree。每轮收到训练评分和近期尝试摘要，留出评分只出现在最终报告。
-- --trust-local-code 启用本地 Python 执行。本机进程权限适用于候选和评价器。处理外部或不可信候选时，需要在操作者控制的隔离环境中运行整个命令。
+- --trust-local-code 启用本地 Python 执行，候选和评价器使用本机进程权限。可改用 --container-image python:3.12-slim，在 Docker 中分别运行每一次候选和评分。需要已存在的无卷声明 Linux 镜像。容器关闭网络，采用只读根目录、非 root 身份、临时目录和资源限制。Agent 后端进程仍使用它自己的宿主沙箱。
+- 另有 [信号去噪](examples/autoresearch_signal/problem.md) 和 [图最短路](examples/autoresearch_graph/problem.md) 示例。将命令中的输入文件换为对应目录即可。图最短路可用 --guard false_reachable:min。
 - 默认在 .phyaos/runs/labs/<lab_id>/ 生成 report.json、评分诊断、候选 Git 历史和完成后的 best_experiment.py。Agent 运行 ID 可用于 phyaos show。源仓库不会被更新，可从产物目录提取最终版本。
 
 ## 验证
@@ -49,3 +52,5 @@ python -m unittest discover -s tests -v
 ~~~
 
 测试使用临时 Git 仓库和本地子进程，无需 API 密钥。
+
+真实容器测试可在 Linux Docker 引擎可用时运行。在当前终端将 PHYAOS_DOCKER_TEST_IMAGE 设为已存在的 Linux Python 镜像引用，再执行上面的测试命令。
