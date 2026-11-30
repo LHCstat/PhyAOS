@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from time import monotonic
+from time import monotonic, sleep
 import unittest
 from unittest.mock import patch
 
@@ -141,9 +141,16 @@ class RuntimeTests(unittest.TestCase):
         )
         self.assertEqual(execute([sys.executable, str(script)], "", self.repo, self.path, 5), 1)
         # The backend must have exited without leaving its child able to write.
-        import time
-        time.sleep(1.7)
+        sleep(1.7)
         self.assertFalse((self.repo / "leaked").exists())
+
+    def test_backend_timeout_respects_the_remaining_shared_deadline(self):
+        with self.fake_command("print('{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"ok\"}')"):
+            with patch("phyaos.runtime.execute", wraps=execute) as backend:
+                result = self.runtime.run(Task("budget", "claude", self.repo, timeout_seconds=60),
+                                          deadline=monotonic() + 20)
+        self.assertEqual(result.status, "succeeded")
+        self.assertLess(backend.call_args.args[-1], 20)
 
     def test_missing_cli_is_recorded_without_creating_worktree(self):
         with patch("phyaos.runtime.resolve_command", return_value=None):

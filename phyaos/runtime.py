@@ -14,6 +14,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import monotonic
 from typing import Any
 from uuid import uuid4
 
@@ -86,18 +87,31 @@ def clean_git_environment() -> dict[str, str]:
     return env
 
 
-def git(repo: Path, *arguments: str) -> str:
+def remaining_time(limit: float, deadline: float | None) -> float:
+    if deadline is None:
+        return limit
+    remaining = min(limit, deadline - monotonic())
+    if remaining <= 0:
+        raise TimeoutError("Wall-clock budget exhausted")
+    return remaining
+
+
+def git_bytes(repo: Path, *arguments: str, deadline: float | None = None) -> bytes:
     executable = find_on_path("git")
     if executable is None:
         raise ValueError("git was not found on PATH")
+    options = ["-c", "core.longpaths=true"] if os.name == "nt" else []
     result = subprocess.run(
-        [executable, "-C", str(repo), *arguments],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-        env=clean_git_environment(),
+        [executable, *options, "-C", str(repo), *arguments],
+        capture_output=True, timeout=remaining_time(30, deadline), env=clean_git_environment(),
     )
     if result.returncode:
-        raise ValueError(result.stderr.strip() or "Git command failed")
-    return result.stdout.rstrip("\r\n")
+        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip() or "Git command failed")
+    return result.stdout
+
+
+def git(repo: Path, *arguments: str, deadline: float | None = None) -> str:
+    return git_bytes(repo, *arguments, deadline=deadline).decode("utf-8", errors="replace").rstrip("\r\n")
 
 
 def find_on_path(executable: str) -> str | None:
@@ -219,10 +233,11 @@ class Runtime:
         return self.run(Task(**data), base_commit=previous.base_commit, previous_run_id=run_id)
 
     def run(self, task: Task, *, base_commit: str | None = None,
-            previous_run_id: str | None = None) -> Result:
+            previous_run_id: str | None = None, deadline: float | None = None) -> Result:
         task = replace(task, repo=task.repo.resolve(strict=True))
-        repo = Path(git(task.repo, "rev-parse", "--show-toplevel"))
-        commit = git(repo, "rev-parse", "--verify", "--end-of-options", f"{base_commit or 'HEAD'}^{{commit}}")
+        repo = Path(git(task.repo, "rev-parse", "--show-toplevel", deadline=deadline))
+        commit = git(repo, "rev-parse", "--verify", "--end-of-options",
+                     f"{base_commit or 'HEAD'}^{{commit}}", deadline=deadline)
         run_id = uuid4().hex
         run_dir = self._directory(run_id)
         run_dir.mkdir(mode=0o700, parents=True)
@@ -241,10 +256,11 @@ class Runtime:
             else:
                 worktree = run_dir / "worktree"
                 git(repo, "-c", f"core.hooksPath={run_dir / 'disabled-hooks'}",
-                    "worktree", "add", "--detach", str(worktree), commit)
+                    "worktree", "add", "--detach", str(worktree), commit, deadline=deadline)
                 result = replace(result, worktree=str(worktree))
                 write_json(result_path, asdict(result))
-                exit_code = execute(command, adapter.input(task.prompt), worktree, run_dir, task.timeout_seconds)
+                timeout = remaining_time(task.timeout_seconds, deadline)
+                exit_code = execute(command, adapter.input(task.prompt), worktree, run_dir, timeout)
                 result = replace(result, exit_code=exit_code)
                 if exit_code:
                     result = replace(result, status="failed", error=f"Backend exited with code {exit_code}")
@@ -253,8 +269,10 @@ class Runtime:
                         agent_reply = adapter.parse(output)
                     result = replace(result, status="succeeded", **asdict(agent_reply))
         except subprocess.TimeoutExpired:
-            error = f"Backend exceeded {task.timeout_seconds:g} seconds" if result.worktree else "Git setup timed out"
+            error = f"Backend exceeded {timeout:g} seconds" if result.worktree else "Git setup timed out"
             result = replace(result, status="timed_out", error=error)
+        except TimeoutError as error:
+            result = replace(result, status="timed_out", error=str(error))
         except KeyboardInterrupt:
             result = replace(result, status="interrupted", error="Interrupted by the operator")
         except (OSError, ValueError) as error:

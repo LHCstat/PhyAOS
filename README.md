@@ -27,6 +27,21 @@ python -m phyaos run examples/smoke.md --backend antigravity --repo .
 
 后端版本与兼容性、架构选择、已知限制和后续开发进度见 [PROJECT_STATE.md](PROJECT_STATE.md)。持久化记录契约见 [run-v1.schema.json](schemas/run-v1.schema.json)。
 
+## AutoResearch
+
+optimize 先评估已有版本，再让指定 Agent 在独立 worktree 中修改候选。独立评价程序使用预测结果和运行时间打分。训练分数严格改善且达到设定阈值时，候选才成为下一轮起点。可选留出集在搜索后评估原始版与入选版，若入选版退步或无法成功评分，则交付已通过留出评估的原始版。
+
+~~~sh
+python -m phyaos optimize examples/autoresearch/problem.md --backend claude --repo . --experiment examples/autoresearch/experiment.py --evaluator examples/autoresearch/evaluate.py --train-cases examples/autoresearch/train.json --holdout-cases examples/autoresearch/holdout.json --iterations 2 --budget 180 --trust-local-code
+~~~
+
+- 实验源码必须已被 Git 跟踪。默认读取仓库根目录的 experiment.py，也可用 --experiment 指定相对路径。Agent 的候选仓库中，这个文件统一命名为 experiment.py。
+- 候选从标准输入读入一份 JSON，并向标准输出写入一份 JSON 预测。评价程序从标准输入接收含 cases、predictions、split 和 elapsed_seconds 的 JSON 对象，输出包含有限数值 score 的对象，可附加 metrics 对象。elapsed_seconds 包含进程启动时间，日志应写到标准错误。
+- --direction 选择最小化或最大化，默认最小化。--min-improvement 是接受改进的最低幅度。--iterations、--budget 和 --step-timeout 分别约束尝试数、总墙钟预算和单步进程。输入预检完成后开始计时，循环内 Git 与执行步骤共用剩余预算，进程清理可能产生少量额外耗时。
+- evaluate.py 与用例在循环开始时读取，按独立进程执行。候选 Git 历史只接收 experiment.py。其他改动留在该次 Agent worktree。每轮收到训练评分和近期尝试摘要，留出评分只出现在最终报告。
+- --trust-local-code 启用本地 Python 执行。本机进程权限适用于候选和评价器。处理外部或不可信候选时，需要在操作者控制的隔离环境中运行整个命令。
+- 默认在 .phyaos/runs/labs/<lab_id>/ 生成 report.json、评分诊断、候选 Git 历史和完成后的 best_experiment.py。Agent 运行 ID 可用于 phyaos show。源仓库不会被更新，可从产物目录提取最终版本。
+
 ## 验证
 
 ~~~sh

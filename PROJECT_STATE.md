@@ -2,14 +2,22 @@
 
 恢复开发时先读本文件，再读当前模块的代码和测试。每次改动更新这里的实现、决策、验证与下一步。只在仓库中保存可公开的技术信息，运行参数、原始任务和模型输出保存在本地运行目录。
 
-## 范围与顺序
+## 阶段与范围
 
-- 已确认的主路线依次是 01 统一 Agent 调度 → 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 → 14 计算材料学技能库 → 13 自动发现物理规律 → 09 AI 科学家 → 10 假设竞争 → 20 工具工厂。
-- 05 个人 Agent 基准平台、15 HPC 执行引擎、17 科研错误审计、16 材料构型主动搜索、08 百 Agent 集群已移出范围。07 跨 Agent 执行轨迹与回放暂缓。模块功能测试和单次运行诊断仍用于验收。
-- 06、11、12、18、19 在原文的项目清单中，原文的开发顺序没有为它们排期。先沿已有路线推进。
-- 仓库是 `LHCstat/PhyAOS`，初检无提交。开发分支为 `feat/01-agent-runtime`。真实账户兼容性与离线测试分别记录。
+用户确认按原文划分的四个阶段推进。阶段内按原顺序做保留的项目，完成当前阶段的验收后再进入下一阶段。
 
-## 01 统一 Agent 调度
+| 阶段 | 范围 | 进度 |
+| --- | --- | --- |
+| 第一阶段 · 打通基础设施 | 01 统一 Agent 调度 → 05 个人 Agent 基准平台（不做）→ 07 跨 Agent 轨迹与回放（暂缓） | 保留范围已验收 |
+| 第二阶段 · 实现 AI 自我增强 | 02 通用 AutoResearch → 03 自进化 Skills → 04 持久化记忆 | 02 已有单实验 MVP，03、04 待开始 |
+| 第三阶段 · 接入实际科研 | 14 计算材料学技能库 → 15 HPC 执行引擎（不做）→ 17 科研错误审计（不做）→ 13 自动发现物理规律 → 16 材料构型主动搜索（不做） | 待第二阶段验收 |
+| 第四阶段 · 探索自主科研 | 08 百 Agent 集群（不做）→ 09 AI 科学家 → 10 假设竞争 → 20 工具工厂 | 待第三阶段验收 |
+
+06、11、12、18、19 列在原文的项目清单，四阶段开发路线没有为这些项目排期。模块功能测试和单次运行诊断仍用于验收。
+
+仓库是 `LHCstat/PhyAOS`，初检无提交。01 提交为 `29bee93`。远端第一次接收分支后自动将 `feat/01-agent-runtime` 设为默认分支。第二阶段在继承 01 的 `phase/02-self-improvement` 分支开发，同一阶段按模块提交。真实账户验证和离线测试分别记录。
+
+## 第一阶段 · 01 统一 Agent 调度
 
 首个可运行版本已通过 Windows 验证。Python CLI 支持 run、show 和 retry，供下一步 AutoResearch 调用。入口在 phyaos/__main__.py。
 
@@ -30,13 +38,23 @@
 
 - Windows、Python 3.13 和 Git 2.45.1 下，python -m unittest discover -s tests -v 通过 12 项。涵盖原生输出解析、严格 JSON、真实 Git 隔离、失败重试、Git replace refs、Windows 超时及后台进程回收。
 - 三个真实登录后端均运行同一份 examples/smoke.md。Codex CLI 0.166.0、Claude Code 2.1.314、Antigravity CLI 1.5.20 均以 0 退出，统一结果为 succeeded，去掉结尾换行后均返回 PHY-AOS-OK。原始记录留在本地 .phyaos/auth-smoke/。
-- 真实实跑采用临时 Git checkout 和只读模式。三家后端的真实写入权限和 POSIX 信号路径待环境验证。预算当前为墙钟超时，Claude 另外设有回合数上限。
+- 三后端实跑采用临时 Git checkout 和只读模式。第二阶段示例另验证了 Claude 的工作区写入，Codex 和 Antigravity 写入及 POSIX 信号路径待验证。预算当前为墙钟超时，Claude 另外设有回合数上限。
 - 独立代码审查复现了 Windows PATH 优先级、Git 内容替换、后台进程和非标准 JSON 问题，相关回归用例均已通过。
 
-## 02 通用 AutoResearch
+## 第二阶段 · 02 通用 AutoResearch
 
-下一步为单实验的最小闭环。原 AutoResearch 允许改动 train.py，在 prepare.py 中固定训练预算和评分逻辑，通过 Git 接受好结果或回退。PhyAOS 沿用固定评价和预算约束，将独立评分从具体模型程序中抽出。[原项目实验流程](https://github.com/karpathy/autoresearch/blob/master/program.md) · [原项目评分与数据代码](https://github.com/karpathy/autoresearch/blob/master/prepare.py)
+已实现单文件循环，入口是 phyaos optimize。状态仍为第二阶段开发中。
 
-- 先验证基线、候选改动、独立评分、接受或回退、留出集复核五个步骤。只将候选源码带入后续实验版本，评价程序与数据在候选仓库之外。
-- 首个验证用 CPU 可复现示例。记录每次尝试、基线提交、评分、采用状态和最终选中源码。
-- 本地直接运行用于可信候选和可信执行环境。隔离运行器、多目标和并行搜索按后续实际场景扩充。
+- AutoResearch 的 train.py 在固定训练时限后调用 prepare.py 的样本外 BPB 评价。PhyAOS 借鉴固定预算、独立评分及保留最佳版本的循环，用 JSON 进程协议接入实验与评分脚本。OpenEvolve 的控制器管理候选总体、并行 worker 和评价器，留作扩展到并行或进化搜索时参考。[原项目实验流程](https://github.com/karpathy/autoresearch/blob/master/program.md) · [原项目评价函数](https://github.com/karpathy/autoresearch/blob/master/prepare.py#L312) · [OpenEvolve 控制器](https://github.com/algorithmicsuperintelligence/openevolve/blob/main/openevolve/controller.py)
+- 候选仓库只含从指定 Git 提交提取的实验源码。每轮使用 01 的 Runtime 建 worktree，继承最佳训练版本，接收近期训练反馈。评分程序和输入在运行前读取，独立进程消费固定输入、预测和墙钟用时。候选字节通过 Git blob 保持原样，避免本机 Git 属性将评分版本和追踪版本变成不同内容。
+- 每轮记录尝试、Agent 运行 ID、分数、选择决定和源码哈希。评价失败或分数退步时保留上次最佳训练版本。搜索结束后比较入选版和原始版的留出分数，入选版退步或无法评分则回退到原始版。留出结果只出现在最终报告，不进入模型反馈。
+- 超时限制同时作用于 Git、后端和评分步骤。Windows 下共享标准运行目录，避免深层嵌套 worktree 引发 Git 路径长度错误。每次报告持久化备选源码与输入摘要；用户源仓库只读。
+- 真实 Claude 在临时 worktree 生成了二次函数候选。检查代码后，用本地 02 流程回放实际候选，训练绝对误差总和由 40 降到 0，留出绝对误差总和由 506 降到 0。生成与评分是两个步骤，原始记录保存在忽略的 .phyaos/auth-smoke/ 和 .phyaos/replayed-lab/。
+- 2026-11-30 在 Windows 上运行 python -m unittest discover -s tests -v，共 19 项通过。覆盖候选受理、退步与失败回退、留出集评分失败、Git 版本字节一致性、缺少后端和共享时限。Python wheel 已成功构建。
+- 当前版本适用于显式授权的可信本地 Python 执行，候选和评价器共享宿主访问权限。留出输入不随任务提交，文件级访问边界取决于运行环境。
+
+## 接续位置
+
+- 02 待做隔离候选运行、多个评价指标的选择策略、并行搜索及另外两个领域的可复现实验。先对照原文的 02 验收范围完成并复核。
+- 03 从失败样例、候选 Skill 版本、回归用例和经审核发布做最小闭环。回归用例随 Skill 管理。个人 Agent 基准平台属于已排除的 05。
+- 04 随后验证跨 Agent 的状态保存、来源追踪和交接。第二阶段结束后进入第三阶段。
