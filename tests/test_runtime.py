@@ -173,7 +173,7 @@ class RuntimeTests(unittest.TestCase):
         with (
             patch("phyaos.runtime.os.name", "nt"),
             patch("phyaos.runtime.os.get_exec_path", return_value=[".", directory]),
-            patch.dict(os.environ, {"PATHEXT": ".COM;.EXE;.CMD"}),
+            patch("phyaos.runtime.os.environ", {**os.environ, "PATHEXT": ".COM;.EXE;.CMD"}),
             patch("phyaos.runtime.shutil.which", side_effect=lambda name: name if name == binary else None),
         ):
             self.assertEqual(find_on_path("fixture"), binary)
