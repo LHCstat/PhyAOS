@@ -14,6 +14,7 @@ from .autoresearch import Lab, LabConfig, MetricGuard
 from .backends import ADAPTERS
 from .experiment_runner import load_json
 from .memory_cli import add_memory_commands, run_memory_command
+from .research_cli import add_research_command, run_research_command
 from .runtime import PERMISSIONS, Runtime, Task
 from .skill_cli import add_skill_commands, run_skill_command
 from .tool_cli import add_tool_commands, run_tool_command
@@ -93,9 +94,14 @@ def main(argv: list[str] | None = None) -> int:
     add_skill_commands(commands)
     add_memory_commands(commands)
     add_tool_commands(commands)
+    add_research_command(commands)
 
     args = parser.parse_args(argv)
     try:
+        if args.command == "research":
+            state = run_research_command(args)
+            print(json.dumps(state, ensure_ascii=True, allow_nan=False))
+            return {"succeeded": 0, "waiting_approval": 5, "interrupted": 130}.get(state["status"], 4)
         if args.command == "materials-import":
             from .materials_import import import_materials
 
