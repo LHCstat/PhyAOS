@@ -132,6 +132,24 @@ python -m phyaos arena examples/hypothesis_arena/oxygen_vacancy.json
 
 指定 `--propose-backend claude` 等可选后端可以从研究问题与实验设计生成预测，生成用的 Git 快照只包含提案简报。观测数据进入独立的本地评分。运行结果中保留生成 Agent 的状态和本地运行 ID。
 
+## 科研工具工厂
+
+工具在同一个 JSON 输入和输出协议中声明接口。先登记已有脚本，或用 `tool propose MANIFEST NEED --backend claude` 交给 Agent 在独立 Git 工作树编写。生成工作树只交付已冻结的接口和空候选，验收用例由操作者独立保存。[周期配位示例](examples/tool_factory/)
+
+~~~sh
+python -m pip install -e ".[tools]"
+docker pull python:3.13-slim
+python -m phyaos tool stage examples/tool_factory/manifest.json examples/tool_factory/tool.py
+python -m phyaos tool evaluate DRAFT_ID examples/tool_factory/cases.json --image python:3.13-slim
+python -m phyaos tool publish DRAFT_ID EVALUATION_ID --reviewer REVIEWER --permission json-stdio
+python -m phyaos tool list --query coordination
+python -m phyaos tool call periodic-coordination INPUT_JSON --version 1
+~~~
+
+将返回的草案 ID 和评价 ID 用于后续命令。训练和留出用例均需通过。生成和测试的候选只登记为草案，人工审核最新评价和 `json-stdio` 权限后才进入已发布目录。目录支持按工具名、描述或标签搜索，历史版本保留各自的源码、接口与验收证据。
+
+评测和调用使用同一固定镜像 ID，容器禁网并只读运行，输入为 JSON 标准输入，结果为 JSON 标准输出。示例的结构和测试输入可从清单及用例查看。[接口清单](examples/tool_factory/manifest.json) · [独立用例](examples/tool_factory/cases.json)
+
 ## 验证
 
 ~~~sh

@@ -13,6 +13,7 @@ requires-python = ">=3.11"
 skills = ["PyYAML>=6"]
 research = ["ase>=3.23", "numpy>=1.26", "scipy>=1.11", "sympy>=1.12"]
 pysr = ["pysr>=1.5.9,<2"]
+tools = ["jsonschema>=4.21"]
 
 [project.scripts]
 phyaos = "phyaos.__main__:main"

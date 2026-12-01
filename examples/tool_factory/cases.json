@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "train": [
+    {
+      "id": "interior-chain-at-cutoff",
+      "input": {
+        "cell_lengths": [10, 8, 6],
+        "positions": [[1, 1, 1], [2, 1, 1], [3, 1, 1], [6, 4, 3]],
+        "cutoff": 1
+      },
+      "expected": {"pairs": [[0, 1], [1, 2]], "coordination_numbers": [1, 2, 1, 0]}
+    },
+    {
+      "id": "isolated-site",
+      "input": {
+        "cell_lengths": [5, 7, 9],
+        "positions": [[2, 3, 1]],
+        "cutoff": 2
+      },
+      "expected": {"pairs": [], "coordination_numbers": [0]}
+    }
+  ],
+  "holdout": [
+    {
+      "id": "diagonally-across-three-faces",
+      "input": {
+        "cell_lengths": [10, 8, 6],
+        "positions": [[0.25, 0.25, 0.25], [9.75, 7.75, 5.75], [0.25, 1.25, 0.25]],
+        "cutoff": 0.9
+      },
+      "expected": {"pairs": [[0, 1]], "coordination_numbers": [1, 1, 0]}
+    },
+    {
+      "id": "unwrapped-coordinates",
+      "input": {
+        "cell_lengths": [4, 6, 8],
+        "positions": [[-4.25, 2, 2], [8.25, 2, 2], [1.25, 2, 2]],
+        "cutoff": 1
+      },
+      "expected": {"pairs": [[0, 1], [1, 2]], "coordination_numbers": [1, 2, 1]}
+    },
+    {
+      "id": "large-translation-preserves-small-separation",
+      "input": {
+        "cell_lengths": [8, 6, 8],
+        "positions": [[1000000000000, 2, 2], [0.00001, 2, 2]],
+        "cutoff": 0.000005
+      },
+      "expected": {"pairs": [], "coordination_numbers": [0, 0]}
+    }
+  ]
+}

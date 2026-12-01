@@ -16,6 +16,7 @@ from .experiment_runner import load_json
 from .memory_cli import add_memory_commands, run_memory_command
 from .runtime import PERMISSIONS, Runtime, Task
 from .skill_cli import add_skill_commands, run_skill_command
+from .tool_cli import add_tool_commands, run_tool_command
 
 
 EXIT_CODES = {"succeeded": 0, "unavailable": 3, "failed": 4, "timed_out": 124, "interrupted": 130}
@@ -87,10 +88,20 @@ def main(argv: list[str] | None = None) -> int:
     arena.add_argument("--proposal-timeout", type=float, default=120)
     add_skill_commands(commands)
     add_memory_commands(commands)
+    add_tool_commands(commands)
 
     args = parser.parse_args(argv)
     runtime = Runtime(args.state_dir)
     try:
+        if args.command == "tool":
+            try:
+                report = run_tool_command(args)
+            except ModuleNotFoundError as error:
+                if error.name not in {"jsonschema", "referencing"}:
+                    raise
+                raise ValueError('Install the tools extra with pip install -e ".[tools]"') from error
+            print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+            return 0 if report["status"] in ("draft", "qualified", "published", "completed") else 4
         if args.command == "arena":
             from .hypothesis_arena import run_arena
 

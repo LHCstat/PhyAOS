@@ -4,11 +4,16 @@ on:
   push:
     branches:
       - phase/02-self-improvement
+      - phase/04-autonomy
     paths:
       - ".github/workflows/docker-acceptance.yml"
       - "phyaos/experiment_runner.py"
       - "phyaos/runtime.py"
       - "tests/test_experiment_runner.py"
+      - "phyaos/tool_*.py"
+      - "tests/test_tool_*.py"
+      - "examples/tool_factory/**"
+      - "pyproject.toml"
 
 permissions:
   contents: read
@@ -29,3 +34,8 @@ jobs:
           docker pull "$PHYAOS_DOCKER_TEST_IMAGE"
       - name: Verify container execution, isolation and cleanup
         run: python3 -m unittest discover -s tests -p test_experiment_runner.py -v
+      - name: Verify tool factory with the published permission boundary
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install '.[tools]'
+          .venv/bin/python -m unittest discover -s tests -p 'test_tool_*.py' -v

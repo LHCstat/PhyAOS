@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "name": "periodic-coordination",
+  "description": "Count unique neighbors within an inclusive cutoff using minimum-image distances in a 3D orthorhombic cell. All lengths are in angstroms.",
+  "input_schema": {
+    "type": "object",
+    "required": ["cell_lengths", "positions", "cutoff"],
+    "additionalProperties": false,
+    "properties": {
+      "cell_lengths": {
+        "type": "array",
+        "description": "Periodic cell lengths along the Cartesian x, y, and z axes.",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000000000000}
+      },
+      "positions": {
+        "type": "array",
+        "description": "Cartesian positions in site-index order. Coordinates may lie outside the primary cell.",
+        "maxItems": 256,
+        "items": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {"type": "number", "minimum": -1000000000000, "maximum": 1000000000000}
+        }
+      },
+      "cutoff": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000000000000}
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["pairs", "coordination_numbers"],
+    "additionalProperties": false,
+    "properties": {
+      "pairs": {
+        "type": "array",
+        "description": "Sorted undirected pairs [i, j] of zero-based site indices with i < j.",
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "integer", "minimum": 0}
+        }
+      },
+      "coordination_numbers": {
+        "type": "array",
+        "description": "Number of neighbors for each site in the input order.",
+        "items": {"type": "integer", "minimum": 0}
+      }
+    }
+  },
+  "permissions": ["json-stdio"],
+  "tags": ["materials", "periodic-geometry"]
+}
