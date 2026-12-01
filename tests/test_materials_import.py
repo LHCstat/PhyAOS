@@ -190,6 +190,53 @@ class MaterialsImportTests(unittest.TestCase):
         (self.root / "run0/OUTCAR").write_text(" NSW = 100 ionic steps\n" + OUTCAR, encoding="utf-8")
         self.assertIn("effective_incar_conflict:NSW", self.load()["samples"][0]["issues"])
 
+    def test_outcar_footer_cannot_seal_later_energy_or_duplicate_runs(self):
+        self.manifest["study"]["energy_kind"] = "without_entropy"
+        file = self.root / "run0/OUTCAR"
+        accounting = " ========================================================\n"
+        accounting += "   Total CPU time used (sec): 12.7\n   Voluntary context switches: 3\n"
+        file.write_text(OUTCAR + accounting, encoding="utf-8")
+        self.assertEqual(self.load()["samples"][0]["status"], "qualified")
+        later_run = " free energy TOTEN = -12.020000 eV\n energy without entropy = -12.910 energy(sigma->0) = -12.030000\n"
+        for tail in (later_run, later_run + OUTCAR):
+            with self.subTest(tail=tail):
+                file.write_text(OUTCAR + accounting + tail, encoding="utf-8")
+                report = self.load()
+                first = report["samples"][0]
+                self.assertIn("outcar_end_of_run_unverified", first["issues"])
+                self.assertNotIn("without_entropy", first["observations"]["energies_ev"])
+                self.assertIsNone(report["dataset"])
+
+    def test_missing_declared_output_differs_from_deliberate_oszicar_only_static_run(self):
+        (self.root / "run0/OUTCAR").unlink()
+        result = self.load()["samples"][0]
+        self.assertIn("declared_artifact_missing:outcar", result["issues"])
+        self.assertEqual(result["status"], "excluded")
+        del self.manifest["samples"][0]["artifacts"]["outcar"]
+        report = self.load()
+        self.assertEqual(report["status"], "dataset_ready")
+        convergence = report["samples"][0]["observations"]["convergence"]
+        self.assertEqual(convergence["completion_evidence"], "static_oszicar_summary")
+
+    def test_comparison_accepts_consistent_parent_lattice_with_different_supercell_basis(self):
+        holdout = self.manifest["samples"][2]
+        holdout["structure"]["supercell_matrix"] = [[2, 2, 0], [0, 2, 0], [0, 0, 1]]
+        vacancies = holdout["structure"]["vacancies_fractional"]
+        holdout["structure"]["vacancies_fractional"] = [[x, y - x, z] for x, y, z in vacancies]
+        file = self.root / "run2/POSCAR"
+        lines = file.read_text(encoding="utf-8").splitlines()
+        lines[2] = "8.00000001 8 0"
+        for index in range(8, 12):
+            x, y, z = map(float, lines[index].split())
+            lines[index] = f"{x} {y - x} {z}"
+        file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        observed = self.load()
+        self.assertEqual(observed["status"], "dataset_ready")
+        self.assertAlmostEqual(observed["samples"][2]["observations"]["inferred_parent_cell_angstrom"][0][0], 4.0)
+        lines[2] = "8.1 8 0"
+        file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.assertIn("inconsistent_inferred_parent_lattices", self.load()["issues"])
+
     def test_cli_writes_dataset_only_when_explicitly_requested(self):
         manifest_path = self.root / "manifest.json"
         manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")

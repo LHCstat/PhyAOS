@@ -19,6 +19,8 @@ from .materials_vasp import (
 
 ENERGY_KINDS = ("free", "sigma_zero", "without_entropy")
 ENERGY_TOLERANCE_EV = 2e-5
+PARENT_METRIC_ATOL_ANGSTROM2 = 1e-5
+PARENT_METRIC_RTOL = 1e-7
 HASH = re.compile(r"[0-9a-fA-F]{64}\Z")
 PARSERS = {
     "poscar": parse_structure, "contcar": parse_structure, "incar": parse_incar,
@@ -97,11 +99,42 @@ def _matrix(value, field, *, integer=False):
             if (integer and type(component) is not int) or type(component) not in (int, float) or not math.isfinite(component):
                 raise ValueError(f"{field} has an invalid matrix entry")
     if integer:
-        (a, b, c), (d, e, f), (g, h, i) = value
-        if a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g) == 0:
+        if _integer_determinant(value) == 0:
             raise ValueError(f"{field} must be nonsingular")
         return deepcopy(value)
     return [[float(component) or 0.0 for component in row] for row in value]
+
+
+def _integer_determinant(matrix):
+    (a, b, c), (d, e, f), (g, h, i) = matrix
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+
+def _inferred_parent(initial, matrix):
+    import numpy as np
+
+    if initial is None or matrix is None:
+        return None, None
+    try:
+        with np.errstate(over="raise", invalid="raise"):
+            cell = np.linalg.solve(np.asarray(matrix, dtype=float), initial["cell_angstrom"])
+            metric = cell @ cell.T
+    except (FloatingPointError, OverflowError, np.linalg.LinAlgError):
+        return None, None
+    if not np.isfinite(metric).all():
+        return None, None
+    return cell.tolist(), metric.tolist()
+
+
+def _consistent_parent_metrics(rows):
+    import numpy as np
+
+    metrics = np.asarray([row["provenance"]["inferred_parent_metric_angstrom2"] for row in rows])
+    lower = metrics.min(axis=0)
+    upper = metrics.max(axis=0)
+    allowance = PARENT_METRIC_ATOL_ANGSTROM2 + PARENT_METRIC_RTOL * np.maximum(np.abs(lower), np.abs(upper))
+    with np.errstate(over="ignore"):
+        return bool(np.all(upper - lower <= allowance))
 
 
 def _structure_metadata(sample, stage):
@@ -210,6 +243,7 @@ def _comparison_signature(protocol, metadata, parsed, geometry):
         return None
     return json_digest({
         "protocol": protocol, "composition": dict(composition), "parent_id": metadata["parent_id"],
+        "supercell_multiplicity": abs(_integer_determinant(metadata["supercell_matrix"])),
         "strain": metadata["strain"], "incar": {key: value for key, value in parsed["incar"].items()
                                                 if key not in NONPHYSICAL_INCAR_TAGS},
         "kpoints": parsed["kpoints"], "vacancy_count": len(metadata["analysis_vacancies_fractional"]),
@@ -229,7 +263,7 @@ def _inspect_sample(sample, root, study):
     records, texts = _read_artifacts(sample.get("artifacts", {}), root)
     parsed = _parsed_artifacts(records, texts, sample.get("energy_table_row"))
     energies, energy_sources, issues = _energies(parsed, parsed.get("energy_table", {}))
-    outcar = parsed.get("outcar", {})
+    outcar = parsed.get("outcar", {"termination_status": records["outcar"]["status"]} if "outcar" in records else {})
     oszicar = parsed.get("oszicar", {})
     incar = parsed.get("incar", {})
     outcar_settings = outcar.get("effective_incar", {})
@@ -240,10 +274,14 @@ def _inspect_sample(sample, root, study):
     atom_count = len(parsed.get("contcar", parsed.get("poscar", {})).get("sites", []))
     convergence = assess_convergence(effective_incar, oszicar, outcar, atom_count)
     geometry = parsed.get("poscar" if stage == "initial" else "contcar")
+    parent_cell, parent_metric = _inferred_parent(parsed.get("poscar"), metadata.get("supercell_matrix"))
     vacancies = metadata.get("analysis_vacancies_fractional")
     valid_vacancy_count = isinstance(vacancies, list) and len(vacancies) >= 2
     signature = _comparison_signature(protocol, metadata, {**parsed, "incar": effective_incar}, geometry) if (
         valid_vacancy_count and "incar" in parsed
+    ) else None
+    comparison = json_digest({"protocol_sha256": signature, "parent_metric_angstrom2": parent_metric}) if (
+        signature and parent_metric is not None
     ) else None
     if "poscar" in parsed and "contcar" in parsed and [site["element"] for site in parsed["poscar"]["sites"]] != [
         site["element"] for site in parsed["contcar"]["sites"]
@@ -252,6 +290,14 @@ def _inspect_sample(sample, root, study):
     if any(records[role]["status"] in {"hash_mismatch", "invalid_format", "invalid_encoding", "unreadable"}
            for role in records if not role.startswith("wannier_")):
         issues.append("invalid_primary_artifact")
+    for role, record in records.items():
+        if record["status"] == "missing" and not role.startswith("wannier_"):
+            issues.append(f"declared_artifact_missing:{role}")
+    if "outcar" in parsed:
+        if not outcar["end_of_run"]:
+            issues.append("outcar_end_of_run_unverified")
+        elif not energy_sources["outcar"].keys() & energy_sources["oszicar"].keys():
+            issues.append("outcar_and_oszicar_energy_match_unavailable")
     if not geometry:
         issues.append(f"missing_geometry:{stage}")
     if not valid_vacancy_count:
@@ -264,12 +310,14 @@ def _inspect_sample(sample, root, study):
         except ValueError as error:
             descriptor_error = str(error)
             issues.append("unavailable_geometry_descriptors")
+    if parent_metric is None:
+        issues.append("inferred_parent_lattice_unavailable")
     if not metadata.get("equivalence_id") or not signature:
         issues.append("incomplete_comparison_metadata")
     if study["energy_kind"] not in energies:
         issues.append("unavailable_target_energy")
     if (convergence["electronic"] != "pass" or convergence["ionic"] not in {"not_applicable", "pass"}
-            or (outcar and not outcar["end_of_run"])):
+            or (outcar and not outcar.get("end_of_run"))):
         issues.append("convergence_not_established")
     moments = outcar.get("magnetic_moments_mu_b", {})
     moments_status = "observed" if moments else "missing"
@@ -284,19 +332,21 @@ def _inspect_sample(sample, root, study):
     observations = {
         "energies_ev": energies, "energy_sources_ev": energy_sources,
         "initial_structure": parsed.get("poscar"), "relaxed_structure": parsed.get("contcar"),
+        "inferred_parent_cell_angstrom": parent_cell, "inferred_parent_metric_angstrom2": parent_metric,
         "incar": incar, "outcar_effective_incar": outcar_settings,
         "kpoints": parsed.get("kpoints"), "convergence": convergence, "descriptor_error": descriptor_error,
         "magnetic_moments_mu_b": moments, "magnetic_moments_status": moments_status,
         "total_magnetic_moment_mu_b": last_step.get("total_moment_mu_b"), "wannier_hr": wannier,
     }
     values = {**labels, "artifacts": records, "structure_metadata": metadata, "protocol": protocol,
-              "observations": observations, "comparison_sha256": signature, "issues": issues,
+              "observations": observations, "protocol_sha256": signature, "comparison_sha256": comparison, "issues": issues,
               "status": "excluded" if issues else "qualified"}
     dataset_row = None
     if not issues:
         dataset_row = {**labels, "energy_ev": energies[study["energy_kind"]],
                        "structure": structure, "feature_phase": stage, "configuration_orbit": metadata["equivalence_id"],
-                       "provenance": {"comparison_sha256": signature, "artifacts": records,
+                       "provenance": {"protocol_sha256": signature, "comparison_sha256": comparison,
+                                      "inferred_parent_metric_angstrom2": parent_metric, "artifacts": records,
                                       "geometry_stage": stage, "energy_kind": study["energy_kind"], "energy_unit": "eV/cell",
                                       "structure_metadata": metadata},
                        }
@@ -331,8 +381,10 @@ def import_materials(manifest: dict, root: Path) -> dict:
         raise ValueError("Duplicate sample ID in materials manifest")
     accepted = [row for _, row in inspected if row is not None]
     issues = []
-    if len({row["provenance"]["comparison_sha256"] for row in accepted}) > 1:
+    if len({row["provenance"]["protocol_sha256"] for row in accepted}) > 1:
         issues.append("incompatible_source_protocols")
+    elif accepted and not _consistent_parent_metrics(accepted):
+        issues.append("inconsistent_inferred_parent_lattices")
     orbits = {split: {row["configuration_orbit"] for row in accepted if row["split"] == split}
               for split in ("train", "holdout")}
     if orbits["train"] & orbits["holdout"]:

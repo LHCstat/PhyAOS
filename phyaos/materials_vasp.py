@@ -15,7 +15,16 @@ EFFECTIVE_INCAR = re.compile(
     rf"^\s*(NSW|EDIFFG?|IBRION|ENCUT|ISMEAR|SIGMA|ISPIN|NELECT)\s*=\s*({NUMBER})(?:\s|;|$)", re.MULTILINE,
 )
 FORCE_HEADER = re.compile(r"\s*POSITION\s+TOTAL-FORCE\s+\(eV/Angst\)")
-END_OF_RUN = "general timing and accounting informations for this job"
+OUTCAR_HEADER = re.compile(r"^[ \t]*vasp\.\d+\.\d+\b", re.IGNORECASE | re.MULTILINE)
+OUTCAR_FOOTER = re.compile(
+    r"^[ \t]*general timing and accounting informations? for this job[ \t]*:[ \t]*\r?$",
+    re.IGNORECASE | re.MULTILINE,
+)
+ACCOUNTING_ROW = re.compile(
+    r"\s*(?:(?:total cpu time used|user time|system time|elapsed time)\s*\(sec\)|"
+    r"(?:maximum|average) memory used\s*\(kb\)|(?:minor|major) page faults|"
+    r"(?:in)?voluntary context switches)\s*:\s*\S+\s*", re.IGNORECASE,
+)
 IONIC_STOP = "reached required accuracy - stopping structural energy minimisation"
 
 
@@ -109,12 +118,26 @@ def parse_oszicar(text: str) -> dict:
     return {"steps": steps, "complete_steps_only": bool(steps) and valid_sequence and not pending}
 
 
+def _single_outcar_run(text):
+    footers = list(OUTCAR_FOOTER.finditer(text))
+    if len(footers) > 1 or len(OUTCAR_HEADER.findall(text)) > 1:
+        return "", "multiple_runs"
+    if not footers:
+        return text, "missing_footer"
+    footer = footers[0]
+    accounting = [line.strip() for line in text[footer.end():].splitlines() if line.strip()]
+    if any(set(line) != {"="} and not ACCOUNTING_ROW.fullmatch(line) for line in accounting):
+        return "", "unexpected_output_after_footer"
+    return text[:footer.start()], "complete"
+
+
 def parse_outcar(text: str) -> dict:
+    text, termination = _single_outcar_run(text)
     energy_records = list(EXTRAPOLATED.finditer(text))
     energies = {}
+    prior_end = energy_records[-2].end() if len(energy_records) > 1 else 0
     if energy_records:
         energy = energy_records[-1]
-        prior_end = energy_records[-2].end() if len(energy_records) > 1 else 0
         total = list(TOTEN.finditer(text, prior_end, energy.start()))
         energies = {"without_entropy": vasp_float(energy[1]), "sigma_zero": vasp_float(energy[2])}
         if total:
@@ -124,7 +147,7 @@ def parse_outcar(text: str) -> dict:
     moment_rows = []
     force_rows = None
     final_force_norms = []
-    for line in text.splitlines():
+    for line in text[prior_end:].splitlines():
         if FORCE_HEADER.match(line):
             final_force_norms = []
             force_rows = []
@@ -157,14 +180,16 @@ def parse_outcar(text: str) -> dict:
     return {"energies_ev": energies, "magnetic_moments_mu_b": magnetic,
             "force_norms_ev_per_angstrom": final_force_norms,
             "effective_incar": {match[1]: format(vasp_float(match[2]), ".17g") for match in EFFECTIVE_INCAR.finditer(text)},
-            "end_of_run": END_OF_RUN in lowercase,
+            "end_of_run": termination == "complete", "termination_status": termination,
             "ionic_stop_observed": IONIC_STOP in lowercase}
 
 
 def assess_convergence(incar: dict, oszicar: dict, outcar: dict, atom_count: int) -> dict:
     steps = oszicar.get("steps", [])
     result = {"electronic": "unknown", "ionic": "unknown", "ionic_steps_observed": len(steps),
-              "outcar_end_of_run": outcar.get("end_of_run", False)}
+              "outcar_end_of_run": outcar.get("end_of_run", False),
+              "outcar_termination_status": outcar.get("termination_status", "unavailable"),
+              "completion_evidence": "outcar_footer" if outcar.get("end_of_run") else None}
     try:
         nsw = int(incar["NSW"])
         ediff = vasp_float(incar["EDIFF"])
@@ -178,6 +203,8 @@ def assess_convergence(incar: dict, oszicar: dict, outcar: dict, atom_count: int
         result["ionic"] = "not_applicable"
     if not oszicar.get("complete_steps_only") or (static and len(steps) != 1):
         return result
+    if static and not outcar:
+        result["completion_evidence"] = "static_oszicar_summary"
     result["electronic"] = "pass" if all(
         all(abs(delta) < ediff for delta in step["scf_deltas_ev"]) for step in steps
     ) else "fail"
