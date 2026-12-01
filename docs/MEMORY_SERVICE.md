@@ -40,6 +40,7 @@ python -m phyaos memory verify-fact study-a ENTRY_ID --reviewer researcher --sou
 - `kind` 可为 `fact`、`hypothesis`、`decision`、`process`、`experience`、`failure` 或 `task`。事实候选默认标为 `unverified`。选中的事实经人工核对后，可用 `verify-fact` 记录核对者、证据和理由。争议中的事实需要先用 `resolve` 选择版本。
 - 每批最多 64 条。单条内容上限为 3000 字符。字段或来源不合格会拒绝整批。同一项目、类型和键的相同内容经换行规范化及去除首尾空白后归为一个版本，来源按运行 ID 与定位符去重。内容不同的同键记录进入冲突审查。
 - `expires_at` 可给出含时区时间。初次记录的到期时间由原版本保留，重复候选只增加来源。系统自动判断明确到期的记忆和已归档版本。文本与物理结论的语义重复或时效由调用者或审查者判定。
+- `search`、`recall` 和 `handoff` 均省略已到期条目。可通过 `inspect` 检查过期版本和证据。
 
 Python 调用者可复用 `MemoryService(state_dir).context(project, query)` 取得带证据的 Markdown，也可用 `ingest_run(project, run_id, candidates)` 提交一批明确候选。服务自行处理事务和持久化。工作流可将上下文提供给经授权的后端。
 
@@ -48,7 +49,7 @@ Python 调用者可复用 `MemoryService(state_dir).context(project, query)` 取
 可选 stdio 服务使用官方 MCP Python SDK v2。安装后，MCP 客户端可用下面的进程命令接入指定项目，并调用只读的 `memory_recall`。在客户端配置里使用 Python 可执行程序和状态目录的绝对路径。 [MCP Python SDK 的 stdio 客户端](https://py.sdk.modelcontextprotocol.io/client/transports/)
 
 ```sh
-python -m pip install "mcp>=2,<3"
+python -m pip install -e ".[mcp]"
 python -m phyaos.memory_mcp --state-dir /absolute/path/to/state --project study-a
 ```
 

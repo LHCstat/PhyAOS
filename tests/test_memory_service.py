@@ -119,6 +119,17 @@ class MemoryServiceTests(unittest.TestCase):
         self.assertIn("Unreviewed but present", handoff)
         self.assertNotIn("Old value", handoff)
 
+    def test_legacy_reads_apply_same_expiry_boundary_and_show_fact_trust(self):
+        from unittest.mock import patch
+
+        expiry = "2030-01-02T03:00:00Z"
+        self.service.ingest_run("p", "one", [candidate("Expired result", expires_at=expiry)])
+        self.service.store.remember("p", "fact", "live", "Current result", "local input")
+        with patch("phyaos.memory.now", return_value="2030-01-02T03:00:00+00:00"):
+            rows = self.service.store.search("p")
+            self.assertEqual([(row["key"], row["trust"]) for row in rows], [("live", "unverified")])
+            self.assertNotIn("Expired result", self.service.store.handoff("p"))
+
 
 if __name__ == "__main__":
     unittest.main()

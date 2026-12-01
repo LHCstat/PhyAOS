@@ -1,6 +1,7 @@
 """Project-scoped memory with version, source and conflict history."""
 
 from contextlib import closing, contextmanager
+from datetime import datetime
 from hashlib import sha256
 import json
 import math
@@ -139,6 +140,16 @@ def entry_record(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     return result
 
 
+def current_timestamp():
+    return datetime.fromisoformat(now()).isoformat(timespec="microseconds")
+
+
+def search_record(conn, row):
+    result = entry_record(conn, row)
+    result["trust"] = memory_trust(result["kind"], result.pop("verification"))
+    return result
+
+
 class MemoryStore:
     def __init__(self, state_dir: Path):
         self.database = state_dir.resolve() / "memory.sqlite3"
@@ -267,8 +278,8 @@ class MemoryStore:
         model, vector = model_vector(model, vector)
         if limit < 1 or (query is not None and vector is not None):
             raise ValueError("Search requires a positive limit and one query mode")
-        clauses = ["s.project=?", VISIBLE]
-        arguments = [project]
+        clauses = ["s.project=?", VISIBLE, ACTIVE_EXPIRY]
+        arguments = [project, current_timestamp()]
         if kind is not None:
             clauses.append("s.kind=?")
             arguments.append(memory_kind(kind))
@@ -286,9 +297,9 @@ class MemoryStore:
                     expression += " OR e.id IN (SELECT rowid FROM memory_fts WHERE memory_fts MATCH ?)"
                     arguments.append(" OR ".join(f'"{term}"' for term in terms))
                 clauses.append(f"({expression})")
-            rows = conn.execute(f"{ENTRY} WHERE {' AND '.join(clauses)} ORDER BY e.id DESC LIMIT ?",
+            rows = conn.execute(f"{CURATED_ENTRY} WHERE {' AND '.join(clauses)} ORDER BY e.id DESC LIMIT ?",
                                 (*arguments, limit))
-            return [entry_record(conn, row) for row in rows]
+            return [search_record(conn, row) for row in rows]
 
     @staticmethod
     def _semantic(conn, project, model, vector, clauses, arguments, limit):
@@ -299,7 +310,7 @@ class MemoryStore:
         if definition[0] != len(vector):
             raise ValueError(f"Embedding model {model!r} requires {definition[0]} dimensions")
         rows = conn.execute(
-            f"SELECT {ENTRY_COLUMNS}, v.vector {ENTRY_FROM} "
+            f"SELECT {ENTRY_COLUMNS}, c.expires_at, c.verification, v.vector {CURATION_FROM} "
             f"JOIN embeddings v ON e.id=v.entry_id WHERE {' AND '.join(clauses)} AND v.model=?",
             (*arguments, model),
         )
@@ -310,7 +321,7 @@ class MemoryStore:
         ranked.sort(key=lambda item: (item[0], item[1]["id"]), reverse=True)
         results = []
         for similarity, row in ranked[:limit]:
-            result = entry_record(conn, row)
+            result = search_record(conn, row)
             result.pop("vector")
             result["similarity"] = similarity
             results.append(result)
@@ -342,7 +353,7 @@ class MemoryStore:
                 f"{CURATED_ENTRY} WHERE s.project=? AND {VISIBLE} AND {ACTIVE_EXPIRY} "
                 "ORDER BY CASE WHEN s.active_id IS NULL THEN 0 WHEN s.kind='task' THEN 1 "
                 "WHEN s.kind='decision' THEN 2 WHEN s.kind='experience' THEN 3 ELSE 4 END, e.id DESC",
-                (project, now()),
+                (project, current_timestamp()),
             )
             groups = {}
             for row in rows:
