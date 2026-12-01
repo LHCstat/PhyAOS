@@ -11,6 +11,7 @@ import sys
 
 from . import __version__
 from .autoresearch import Lab, LabConfig, MetricGuard
+from .backend_cli import add_backend_commands, run_backend_command
 from .backends import ADAPTERS
 from .experiment_runner import load_json
 from .memory_cli import add_memory_commands, run_memory_command
@@ -95,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     add_memory_commands(commands)
     add_tool_commands(commands)
     add_research_command(commands)
+    add_backend_commands(commands)
 
     args = parser.parse_args(argv)
     try:
@@ -102,6 +104,10 @@ def main(argv: list[str] | None = None) -> int:
             state = run_research_command(args)
             print(json.dumps(state, ensure_ascii=True, allow_nan=False))
             return {"succeeded": 0, "waiting_approval": 5, "interrupted": 130}.get(state["status"], 4)
+        if args.command == "backend":
+            report, code = run_backend_command(args)
+            print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+            return code
         if args.command == "materials-import":
             from .materials_import import import_materials
 
