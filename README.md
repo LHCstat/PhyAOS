@@ -1,12 +1,23 @@
 # PhyAOS
 
-PhyAOS 是面向计算物理工作流的 Agent 框架。模块 01 提供统一的 Markdown 任务入口、Git worktree 隔离、超时和可重试的本地执行结果。
+PhyAOS 是面向计算物理的模型无关 Agent 框架，提供隔离执行、项目记忆、独立实验评价、材料学 Skills 和经过审批的工具库。[项目架构](docs/ARCHITECTURE.md) · [开发与验收记录](PROJECT_STATE.md) · [版本变更](CHANGELOG.md)
 
 ## 快速开始
 
-需要 Python 3.11+、Git，以及 PATH 上已完成登录的后端 CLI。Codex 和 Claude Code 使用各自的本地认证，Antigravity 对应命令为 agy。CLI 仅调用操作者选择的后端。
+从统一开发分支克隆项目，使用 Python 3.11、3.12 或 3.13 和 Git。以下命令适用于 Linux shell 和 Windows PowerShell。Windows 可将 `.venv` 的 Python 路径替换为 `.venv/Scripts/python.exe`。
 
-从本仓库根目录执行以下命令。--repo 指向有至少一个提交的 Git checkout。
+~~~sh
+git clone --branch main https://github.com/LHCstat/PhyAOS.git
+cd PhyAOS
+python -m venv .venv
+.venv/bin/python -m pip install -e ".[all]"
+.venv/bin/python -m phyaos --version
+.venv/bin/python -m phyaos reproduce fhs-2005
+~~~
+
+复现示例在本机运行，返回报告目录和验收结果，无需登录 Agent。将 `.venv` 放入当前终端的 PATH，便可直接使用下文的 `python` 或安装生成的 `phyaos` 命令。`python -m pip install .` 提供基础运行时。`[all]` 包含 Skills、科研和工具依赖，Julia 支持的 PySR 可通过 `.[all,pysr]` 单独启用。
+
+真实 Agent 示例需要 PATH 上已认证的 `codex`、`claude` 或 `agy`，可消耗所选账户额度。选择其中一个后端执行。`--repo` 指向有至少一个提交的 Git checkout。
 
 ~~~sh
 python -m phyaos run examples/smoke.md --backend codex --repo .
@@ -14,7 +25,7 @@ python -m phyaos run examples/smoke.md --backend claude --repo .
 python -m phyaos run examples/smoke.md --backend antigravity --repo .
 ~~~
 
-运行前可用 python -m pip install . 安装命令 phyaos。
+兼容性、Docker 主机要求和验收命令见 [验证](#验证)。
 
 ## 运行和恢复
 
@@ -153,9 +164,12 @@ python -m phyaos tool call periodic-coordination INPUT_JSON --version 1
 ## 验证
 
 ~~~sh
+python -m pip install -e ".[all,dev]"
 python -m unittest discover -s tests -v
 ~~~
 
-测试使用临时 Git 仓库和本地子进程，无需 API 密钥。
+离线测试使用临时 Git 仓库、模拟后端和本地子进程，无需 API 密钥。支持目标为 Windows 与 Linux 上的 Python 3.11、3.12 和 3.13，较新版本状态见开发记录。
 
-真实容器测试可在 Linux Docker 引擎可用时运行。在当前终端将 PHYAOS_DOCKER_TEST_IMAGE 设为已存在的 Linux Python 镜像引用，再执行上面的测试命令。
+真实容器测试要求可用的 Docker 引擎和预先拉取的 Linux Python 镜像。将 `PHYAOS_DOCKER_TEST_IMAGE` 设为该镜像引用后重新运行测试。没有该变量时真实 Docker 用例会跳过。当前真实 Docker 证据来自 Ubuntu，Windows Docker 仍待验证。
+
+早期真实只读测试覆盖 Codex CLI 0.166.0、Claude Code 2.1.314 与 Antigravity CLI 1.5.20。需各自的本地登录和宿主权限。写权限与进程回收按后端及操作系统记录。支持范围、项目许可核查及发布步骤见 [开发记录](PROJECT_STATE.md) · [发布指南](docs/RELEASE.md)。

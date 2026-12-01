@@ -4,16 +4,30 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phyaos"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Model-independent research agent infrastructure"
 readme = "README.md"
 requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+]
+
+[project.urls]
+Repository = "https://github.com/LHCstat/PhyAOS"
+Issues = "https://github.com/LHCstat/PhyAOS/issues"
+Changelog = "https://github.com/LHCstat/PhyAOS/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 skills = ["PyYAML>=6"]
 research = ["ase>=3.23", "numpy>=1.26", "scipy>=1.11", "sympy>=1.12"]
 pysr = ["pysr>=1.5.9,<2"]
-tools = ["jsonschema>=4.21"]
+tools = ["jsonschema>=4.21", "referencing>=0.31"]
+all = ["phyaos[skills,research,tools]"]
+dev = ["coverage>=7.10", "ruff>=0.11,<1"]
 
 [project.scripts]
 phyaos = "phyaos.__main__:main"
@@ -23,3 +37,6 @@ packages = ["phyaos", "phyaos._slurm_checker"]
 
 [tool.setuptools.package-dir]
 "phyaos._slurm_checker" = "skills/materials/slurm-management/scripts"
+
+[tool.setuptools.dynamic]
+version = {attr = "phyaos.__version__"}
