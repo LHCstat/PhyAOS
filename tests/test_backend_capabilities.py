@@ -98,7 +98,7 @@ class BackendCliTests(unittest.TestCase):
             command = Path(directory) / ("agy.exe" if os.name == "nt" else "agy")
             command.write_text("offline placeholder", encoding="utf-8")
             command.chmod(0o700)
-            with patch.dict(os.environ, {"PATH": directory}):
+            with patch("phyaos.runtime.os.get_exec_path", return_value=[directory]):
                 code, report = self.command("doctor", "antigravity")
                 self.assertEqual(code, 0)
                 found = report["backends"][0]
