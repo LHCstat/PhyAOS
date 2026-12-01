@@ -74,6 +74,10 @@ def main(argv: list[str] | None = None) -> int:
     discovery.add_argument("--seed", type=int, default=0)
     discovery.add_argument("--autoresearch-dir", type=Path,
                            help="create a committed seed and scorer-only datasets for optimize")
+    materials = commands.add_parser("materials-import", help="audit local VASP and Wannier90 artifacts")
+    materials.add_argument("manifest", type=Path)
+    materials.add_argument("--root", type=Path, required=True, help="local directory containing the declared artifacts")
+    materials.add_argument("--dataset", action="store_true", help="emit the qualified discover dataset only")
     reproduce = commands.add_parser("reproduce", help="reproduce a research result and archive its evidence")
     reproduce.add_argument("study", choices=("fhs-2005",))
     reproduce.add_argument("--step-timeout", type=float, default=90)
@@ -91,8 +95,23 @@ def main(argv: list[str] | None = None) -> int:
     add_tool_commands(commands)
 
     args = parser.parse_args(argv)
-    runtime = Runtime(args.state_dir)
     try:
+        if args.command == "materials-import":
+            from .materials_import import import_materials
+
+            manifest = load_json(args.manifest.read_text(encoding="utf-8-sig"), unique_keys=True)
+            try:
+                report = import_materials(manifest, args.root)
+            except ModuleNotFoundError as error:
+                if error.name not in {"ase", "numpy", "scipy", "sympy"}:
+                    raise
+                raise ValueError('Install the research extra with pip install -e ".[research]"') from error
+            if args.dataset and report["dataset"] is None:
+                print("phyaos: materials dataset is blocked. Run without --dataset for the audit report.", file=sys.stderr)
+                return 4
+            print(json.dumps(report["dataset"] if args.dataset else report, ensure_ascii=True, allow_nan=False))
+            return 0 if report["dataset"] is not None else 4
+        runtime = Runtime(args.state_dir)
         if args.command == "tool":
             try:
                 report = run_tool_command(args)
