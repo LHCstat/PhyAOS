@@ -118,6 +118,20 @@ python -m phyaos verify-reproduction .phyaos/runs/reproductions/RUN_ID
 
 指定 `--review-backend claude` 等可用后端可添加只读 Agent 复核，回执绑定本次证据摘要。也可用 `--materials-dataset` 附上 13 的数据集分析，用 `--slurm-evidence` 附上本地 Slurm 记账副本。后者使用 `job_id` 和以 `observed_at` 排序的 `observations`，每次观测包含复制的 `records`。调度状态单独保存，论文结论由数值评价确定。
 
+## 科学假设竞争
+
+~~~sh
+python -m phyaos arena examples/hypothesis_arena/oxygen_vacancy.json
+~~~
+
+在同一个输入中给出科学问题、实验、假设和带来源的观测。每个实验声明观测量、方法、单位、预期测量标准差和相对成本。每个假设声明机制、预测均值和标准差，以及能证伪它的预测实验。每条观测保留测量值、标准差和来源。输入中的单位须与实验声明一致。[氧空位合成示例](examples/hypothesis_arena/oxygen_vacancy.json)
+
+报告按未被证伪的假设共有的观测比较预测，保留支持和反对证据、成对分歧及预测缺口。推荐结果考虑预测均值分歧、模型和测量误差、候选预测覆盖率及成本。近重复筛选同时检查归一化措辞、机制、反证实验和预测，并保留已识别的方向性差异。显式组合使用事前声明的权重，记录父代及共同预测范围。观测评分使用各分支的实际加权密度，证据支持或反对需要各分支一致。预测均值和方差仍用于实验推荐，均值相同而分布形状不同的实验需另行比较。
+
+组合模型按观测逐条计算混合密度，再将对数分数相加。此计算假定观测在模型下彼此独立，允许不同观测对应不同分支。
+
+指定 `--propose-backend claude` 等可选后端可以从研究问题与实验设计生成预测，生成用的 Git 快照只包含提案简报。观测数据进入独立的本地评分。运行结果中保留生成 Agent 的状态和本地运行 ID。
+
 ## 验证
 
 ~~~sh

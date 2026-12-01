@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "question": "合成示例。La₃Ni₂O₇ 中的氧空位对能量偏好可否区分屏蔽相互作用、局部倾转和弹性能机制？",
+  "experiments": [
+    {"id": "reference_pair", "observable": "近邻与远离空位对形成能差", "unit": "eV", "method": "同一参考超胞中比较两个构型", "expected_sigma": 0.03, "cost": 1},
+    {"id": "fixed_geometry", "observable": "冻结氧骨架后的空位对能量差", "unit": "eV", "method": "冻结氧骨架，保持相同电子参数及参照", "expected_sigma": 0.02, "cost": 1},
+    {"id": "large_supercell", "observable": "更大超胞中的空位对能量差", "unit": "eV", "method": "扩大超胞，保持参照和相同 k 点密度", "expected_sigma": 0.025, "cost": 4},
+    {"id": "magnetic_moment", "observable": "相邻镍位磁矩幅度变化", "unit": "mu_B", "method": "使用同一投影规约比较局部磁矩", "expected_sigma": 0.04, "cost": 2}
+  ],
+  "hypotheses": [
+    {
+      "id": "screened", "mechanism": "screened electrostatics",
+      "claim": "Screened electrostatic interactions favor the near pair.",
+      "falsifiers": ["reference_pair", "fixed_geometry"],
+      "predictions": {
+        "reference_pair": {"mean": -0.22, "sigma": 0.04, "unit": "eV"},
+        "fixed_geometry": {"mean": -0.18, "sigma": 0.03, "unit": "eV"},
+        "large_supercell": {"mean": -0.13, "sigma": 0.07, "unit": "eV"},
+        "magnetic_moment": {"mean": 0.05, "sigma": 0.04, "unit": "mu_B"}
+      }
+    },
+    {
+      "id": "screened_copy", "mechanism": "Screened electrostatics",
+      "claim": "Screened electrostatic interactions favor the near pair",
+      "falsifiers": ["reference_pair", "fixed_geometry"],
+      "predictions": {
+        "reference_pair": {"mean": -0.22, "sigma": 0.04, "unit": "eV"},
+        "fixed_geometry": {"mean": -0.18, "sigma": 0.03, "unit": "eV"},
+        "large_supercell": {"mean": -0.13, "sigma": 0.07, "unit": "eV"},
+        "magnetic_moment": {"mean": 0.05, "sigma": 0.04, "unit": "mu_B"}
+      }
+    },
+    {
+      "id": "tilt", "mechanism": "octahedral tilt",
+      "claim": "Local oxygen-octahedron tilts provide the pair energy gain.",
+      "falsifiers": ["reference_pair", "fixed_geometry"],
+      "predictions": {
+        "reference_pair": {"mean": -0.19, "sigma": 0.05, "unit": "eV"},
+        "fixed_geometry": {"mean": 0.17, "sigma": 0.04, "unit": "eV"},
+        "large_supercell": {"mean": -0.15, "sigma": 0.06, "unit": "eV"}
+      }
+    },
+    {
+      "id": "elastic", "mechanism": "elastic energy",
+      "claim": "Elastic repulsion makes the near pair more costly.",
+      "falsifiers": ["reference_pair", "large_supercell"],
+      "predictions": {
+        "reference_pair": {"mean": 0.08, "sigma": 0.02, "unit": "eV"},
+        "fixed_geometry": {"mean": 0.07, "sigma": 0.05, "unit": "eV"},
+        "large_supercell": {"mean": 0.06, "sigma": 0.04, "unit": "eV"}
+      }
+    }
+  ],
+  "observations": [
+    {"id": "synthetic_reference_1", "experiment": "reference_pair", "value": -0.2, "sigma": 0.03, "unit": "eV", "source": "synthetic-reference-pair"}
+  ],
+  "combinations": [
+    {"id": "screened_tilt_mix", "mechanism": "fixed screening and tilt mixture", "claim": "Treat screening and tilt as two fixed predictive branches.", "parents": {"screened": 0.5, "tilt": 0.5}, "falsifiers": ["reference_pair", "fixed_geometry"]}
+  ]
+}

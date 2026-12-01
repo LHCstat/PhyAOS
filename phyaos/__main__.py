@@ -81,12 +81,24 @@ def main(argv: list[str] | None = None) -> int:
     reproduce.add_argument("--slurm-evidence", type=Path)
     verify = commands.add_parser("verify-reproduction", help="verify a saved research evidence archive")
     verify.add_argument("directory", type=Path)
+    arena = commands.add_parser("arena", help="compare scientific hypotheses against measured observations")
+    arena.add_argument("specification", type=Path)
+    arena.add_argument("--propose-backend", choices=ADAPTERS)
+    arena.add_argument("--proposal-timeout", type=float, default=120)
     add_skill_commands(commands)
     add_memory_commands(commands)
 
     args = parser.parse_args(argv)
     runtime = Runtime(args.state_dir)
     try:
+        if args.command == "arena":
+            from .hypothesis_arena import run_arena
+
+            data = load_json(args.specification.read_text(encoding="utf-8-sig"), unique_keys=True)
+            report = run_arena(data, state_dir=args.state_dir, propose_backend=args.propose_backend,
+                               proposal_timeout=args.proposal_timeout)
+            print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+            return 0 if report["status"] == "completed" else 4
         if args.command == "reproduce":
             from .science_reproduction import reproduce
 
