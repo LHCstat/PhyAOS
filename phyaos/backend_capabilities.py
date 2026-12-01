@@ -164,6 +164,8 @@ def backend_report(backend: str | None = None) -> dict:
 def backend_candidates(required: Iterable[str] = (), *, allowed: Iterable[str] | None = None,
                        permission: str = "read-only", allow_conditional: bool = False) -> tuple[str, ...]:
     """Filter the caller's ordered backend choices by adapter support and permission mode."""
+    if type(allow_conditional) is not bool:
+        raise ValueError("allow_conditional must be a boolean")
     if permission not in PERMISSIONS:
         raise ValueError(f"Unknown permission: {permission!r}")
     names = tuple(dict.fromkeys((_MODE_CAPABILITIES[permission], "permission_control", *required)))

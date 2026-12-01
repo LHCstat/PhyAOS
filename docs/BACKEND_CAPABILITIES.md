@@ -21,6 +21,8 @@ choices = backend_candidates(
 
 筛选保留调用方的后端顺序，并要求候选支持指定权限及各项能力。`supported` 表示适配器或 PhyAOS Runtime 已接入该路径。`conditional` 表示还需要宿主条件或独立执行器。`unsupported` 表示这项能力超出当前适配器接口。使用 `allow_conditional=True` 或 `--allow-conditional` 可筛选带条件的候选，由调用方在使用前核对条件。结果是静态候选顺序。认证、设备就绪、沙箱实际生效与账户额度仍是调用前的独立条件。
 
+默认的 `allowed=None` 或省略 `--allow` 会遍历适配器注册表，便于查看静态候选。执行授权由调用方单独确定。编排器应显式传入操作者批准的后端列表。`allow_conditional` 接受布尔值。
+
 | 能力 | 适配器接口的范围 |
 | --- | --- |
 | `read_only`、`workspace_write`、`permission_control` | 记录每种权限和后端实际使用的模式。Antigravity 的隔离依赖宿主支持。 |

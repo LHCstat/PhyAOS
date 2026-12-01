@@ -63,6 +63,12 @@ class BackendCapabilitiesTests(unittest.TestCase):
             with self.subTest(query=query), self.assertRaisesRegex(ValueError, pattern):
                 capabilities.backend_candidates(**query)
 
+    def test_routing_requires_an_actual_boolean_to_enable_conditional_support(self):
+        for invalid in ("false", 1, None):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "allow_conditional.*boolean"):
+                capabilities.backend_candidates(("code_execution",), allowed=("codex",),
+                                                allow_conditional=invalid)
+
     def test_reports_are_snapshots(self):
         response = capabilities.backend_report("claude")
         response["backends"][0]["capabilities"]["code_execution"]["support"] = "supported"
