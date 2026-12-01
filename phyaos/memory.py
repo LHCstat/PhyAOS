@@ -11,7 +11,7 @@ import sqlite3
 from .runtime import now
 
 
-KINDS = ("fact", "process", "decision", "experience", "task")
+KINDS = ("fact", "process", "decision", "experience", "task", "hypothesis", "failure")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS slots (
     id INTEGER PRIMARY KEY,
@@ -60,6 +60,13 @@ CREATE TABLE IF NOT EXISTS embeddings (
     PRIMARY KEY(entry_id, model)
 );
 """
+CURATION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS curation (
+    entry_id INTEGER PRIMARY KEY REFERENCES entries(id),
+    expires_at TEXT,
+    verification TEXT
+)
+"""
 ENTRY_COLUMNS = """
 e.id, s.project, s.kind, s.key, e.content, e.content_sha256, e.recorded_at,
     CASE WHEN e.current=0 THEN 'archived'
@@ -68,7 +75,10 @@ e.id, s.project, s.kind, s.key, e.content, e.content_sha256, e.recorded_at,
 """
 ENTRY_FROM = "FROM entries e JOIN slots s ON s.id=e.slot_id"
 ENTRY = f"SELECT {ENTRY_COLUMNS} {ENTRY_FROM}"
+CURATION_FROM = ENTRY_FROM + " LEFT JOIN curation c ON c.entry_id=e.id"
+CURATED_ENTRY = f"SELECT {ENTRY_COLUMNS}, c.expires_at, c.verification {CURATION_FROM}"
 VISIBLE = "e.current=1"
+ACTIVE_EXPIRY = "(c.expires_at IS NULL OR c.expires_at>?)"
 
 
 def nonempty(value: str, field: str) -> str:
@@ -81,6 +91,14 @@ def memory_kind(value: str) -> str:
     if value not in KINDS:
         raise ValueError(f"Memory kind must be one of {', '.join(KINDS)}")
     return value
+
+
+def memory_trust(kind, verified):
+    if kind == "fact":
+        return "verified" if verified else "unverified"
+    if kind == "hypothesis":
+        return "hypothesis"
+    return "reported"
 
 
 def one_line(value: str) -> str:
@@ -127,9 +145,9 @@ class MemoryStore:
         self.database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connection() as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise ValueError("Unsupported memory database schema")
-            if version == 1 and self._has_fts(conn):
+            if version == 2 and self._has_fts(conn):
                 self.fts = True
                 return
             if version == 0:
@@ -137,8 +155,9 @@ class MemoryStore:
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 self.fts = self._configure_fts(conn)
-                if version == 0:
-                    conn.execute("PRAGMA user_version=1")
+                if version < 2:
+                    conn.execute(CURATION_SCHEMA)
+                    conn.execute("PRAGMA user_version=2")
 
     @contextmanager
     def connection(self):
@@ -173,42 +192,40 @@ class MemoryStore:
         nonempty(content, "Memory content")
         nonempty(source, "Source")
         model, vector = model_vector(model, vector)
-        checksum = sha256(content.encode("utf-8")).hexdigest()
-        stamp = now()
         with self.connection() as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
-            slot = conn.execute(
-                "SELECT id, active_id FROM slots WHERE project=? AND kind=? AND key=?", (project, kind, key)
-            ).fetchone()
-            if slot is None:
-                slot_id = conn.execute("INSERT INTO slots(project,kind,key) VALUES (?,?,?)",
-                                       (project, kind, key)).lastrowid
-                action = "recorded"
-            else:
-                slot_id = slot["id"]
-                action = "conflict"
-            duplicate = conn.execute(
-                "SELECT id FROM entries WHERE slot_id=? AND content_sha256=?", (slot_id, checksum)
-            ).fetchone()
-            if duplicate is not None:
-                entry_id = duplicate["id"]
-            else:
-                entry_id = conn.execute(
-                    "INSERT INTO entries(slot_id,content,content_sha256,recorded_at) VALUES (?,?,?,?)",
-                    (slot_id, content, checksum, stamp),
-                ).lastrowid
-                conn.execute("UPDATE slots SET active_id=? WHERE id=?",
-                             (entry_id if slot is None else None, slot_id))
-                conn.execute("INSERT INTO events(slot_id,entry_id,action,recorded_at) VALUES (?,?,?,?)",
-                             (slot_id, entry_id, action, stamp))
-                if self.fts:
-                    conn.execute("INSERT INTO memory_fts(rowid,memory_key,content) VALUES (?,?,?)",
-                                 (entry_id, key, content))
-            conn.execute("INSERT OR IGNORE INTO observations(entry_id,source,observed_at) VALUES (?,?,?)",
-                         (entry_id, source, stamp))
+            entry_id, _ = self._remember_entry(conn, project, kind, key, content, source, now())
             if vector is not None:
                 self._store_vector(conn, project, entry_id, model, vector)
             return entry_record(conn, conn.execute(ENTRY + " WHERE e.id=?", (entry_id,)).fetchone())
+
+    def _remember_entry(self, conn, project, kind, key, content, source, stamp):
+        """Append an observation in the caller's write transaction."""
+        checksum = sha256(content.encode("utf-8")).hexdigest()
+        slot = conn.execute("SELECT id FROM slots WHERE project=? AND kind=? AND key=?",
+                            (project, kind, key)).fetchone()
+        new_slot = slot is None
+        slot_id = (conn.execute("INSERT INTO slots(project,kind,key) VALUES (?,?,?)",
+                                (project, kind, key)).lastrowid if new_slot else slot["id"])
+        duplicate = conn.execute("SELECT id FROM entries WHERE slot_id=? AND content_sha256=?",
+                                 (slot_id, checksum)).fetchone()
+        if duplicate is not None:
+            entry_id = duplicate["id"]
+        else:
+            entry_id = conn.execute(
+                "INSERT INTO entries(slot_id,content,content_sha256,recorded_at) VALUES (?,?,?,?)",
+                (slot_id, content, checksum, stamp),
+            ).lastrowid
+            conn.execute("UPDATE slots SET active_id=? WHERE id=?",
+                         (entry_id if new_slot else None, slot_id))
+            conn.execute("INSERT INTO events(slot_id,entry_id,action,recorded_at) VALUES (?,?,?,?)",
+                         (slot_id, entry_id, "recorded" if new_slot else "conflict", stamp))
+            if self.fts:
+                conn.execute("INSERT INTO memory_fts(rowid,memory_key,content) VALUES (?,?,?)",
+                             (entry_id, key, content))
+        conn.execute("INSERT OR IGNORE INTO observations(entry_id,source,observed_at) VALUES (?,?,?)",
+                     (entry_id, source, stamp))
+        return entry_id, duplicate is None
 
     @staticmethod
     def _store_vector(conn: sqlite3.Connection, project: str, entry_id: int, model: str,
@@ -299,15 +316,16 @@ class MemoryStore:
             results.append(result)
         return results
 
-    def history(self, project: str, kind: str, key: str) -> dict:
+    def history(self, project: str, kind: str, key: str, *, include_curation: bool = False) -> dict:
         project, kind, key = nonempty(project, "Project"), memory_kind(kind), nonempty(key, "Memory key")
         with self.connection() as conn, conn:
             conn.execute("BEGIN")
             slot = conn.execute("SELECT id FROM slots WHERE project=? AND kind=? AND key=?", (project, kind, key)).fetchone()
             if slot is None:
                 raise ValueError("That memory key does not exist in this project")
+            entry_query = CURATED_ENTRY if include_curation else ENTRY
             versions = [entry_record(conn, row) for row in conn.execute(
-                ENTRY + " WHERE s.id=? ORDER BY e.id", (slot["id"],)
+                entry_query + " WHERE s.id=? ORDER BY e.id", (slot["id"],)
             )]
             events = [dict(event) for event in conn.execute(
                 "SELECT entry_id,action,reason,recorded_at FROM events WHERE slot_id=? ORDER BY id", (slot["id"],)
@@ -321,10 +339,10 @@ class MemoryStore:
         with self.connection() as conn, conn:
             conn.execute("BEGIN")
             rows = conn.execute(
-                f"{ENTRY} WHERE s.project=? AND {VISIBLE} "
+                f"{CURATED_ENTRY} WHERE s.project=? AND {VISIBLE} AND {ACTIVE_EXPIRY} "
                 "ORDER BY CASE WHEN s.active_id IS NULL THEN 0 WHEN s.kind='task' THEN 1 "
                 "WHEN s.kind='decision' THEN 2 WHEN s.kind='experience' THEN 3 ELSE 4 END, e.id DESC",
-                (project,),
+                (project, now()),
             )
             groups = {}
             for row in rows:
@@ -344,7 +362,8 @@ class MemoryStore:
             section = compact = heading
             for entry in entries:
                 sources = ", ".join(one_line(item["source"]) for item in entry["sources"])
-                citation = f"\nMemory {entry['id']} · Sources: {sources}\n"
+                trust = memory_trust(kind, entry["verification"])
+                citation = f"\nMemory {entry['id']} [{trust}] · Sources: {sources}\n"
                 compact += citation
                 section += citation + "\n"
                 section += "".join(f"> {line}\n" for line in entry["content"].splitlines())
