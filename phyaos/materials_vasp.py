@@ -9,6 +9,7 @@ NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
 SCF_ROW = re.compile(rf"\s*[A-Za-z][\w-]*:\s+(\d+)\s+{NUMBER}\s+({NUMBER})\s+({NUMBER})(?:\s|$)")
 SCF_PREFIX = re.compile(r"\s*[A-Za-z][\w-]*:\s+\d+\b")
 IONIC_ROW = re.compile(rf"\s*(\d+)\s+F\s*=\s*({NUMBER})\s+E0\s*=\s*({NUMBER})(?:\s|$)")
+IONIC_PREFIX = re.compile(r"\s*\d+\s+F\s*=")
 TOTEN = re.compile(rf"^\s*free\s+energy\s+TOTEN\s*=\s*({NUMBER})\s+eV", re.MULTILINE)
 EXTRAPOLATED = re.compile(rf"^\s*energy\s+without\s+entropy\s*=\s*({NUMBER})\s+energy\(sigma->0\)\s*=\s*({NUMBER})", re.MULTILINE)
 MAGNETIZATION = re.compile(r"\s*magnetization\s+\(([xyz])\)\s*")
@@ -123,6 +124,8 @@ def parse_oszicar(text: str) -> dict:
                           "scf_deltas_ev": deltas,
                           "total_moment_mu_b": vasp_float(total[1]) if total else None})
             pending, last_deltas = 0, None
+        elif IONIC_PREFIX.match(line):
+            valid_sequence = False
     return {"steps": steps, "complete_steps_only": bool(steps) and valid_sequence and not pending}
 
 

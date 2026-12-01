@@ -101,6 +101,15 @@ class MaterialsImportTests(unittest.TestCase):
         self.assertEqual(parsed["steps"][0]["sigma_zero"], -12.03)
         self.assertEqual(assess_convergence(parse_incar(INCAR), parsed, {}, 4)["electronic"], "unknown")
 
+    def test_incomplete_ionic_summary_cannot_confirm_oszicar_only_run(self):
+        from phyaos.materials_vasp import assess_convergence, parse_incar, parse_oszicar
+
+        for truncated in ("  2 F= -12.99\n", "  2 F= ******** E0= -12.99\n"):
+            with self.subTest(summary=truncated):
+                parsed = parse_oszicar(OSZICAR + truncated)
+                self.assertFalse(parsed["complete_steps_only"])
+                self.assertEqual(assess_convergence(parse_incar(INCAR), parsed, {}, 4)["electronic"], "unknown")
+
     def test_provenance_extracts_energy_kinds_and_only_qualified_discovery_dataset(self):
         report = self.load()
         self.assertEqual(report["status"], "dataset_ready")
