@@ -18,12 +18,14 @@ import sys
 
 import phyaos
 from phyaos._slurm_checker import check
+from phyaos._wannier_checker import check as wannier
 
 package = distribution("phyaos")
 assert sys.prefix != sys.base_prefix
 assert Path(phyaos.__file__).resolve() == Path(package.locate_file("phyaos/__init__.py")).resolve()
 assert Path(phyaos.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
 assert callable(check.check)
+assert callable(wannier.parse_hr)
 print(package.version)
 """
 

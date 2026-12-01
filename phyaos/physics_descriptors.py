@@ -20,7 +20,7 @@ _POSITION_TOLERANCE_ANGSTROM = 1e-8
 
 
 def comparison_geometry(structure):
-    """Group wrapped sites for comparison in the same cell basis and origin."""
+    """Group wrapped sites by species for stable periodic comparisons."""
     import numpy as np
 
     cell, symbols, fractional = _parse_structure(structure)
@@ -31,20 +31,43 @@ def comparison_geometry(structure):
         occupied[symbol].append(position)
     species = sorted(occupied)
     groups = [occupied[symbol] for symbol in species] + [positions[len(symbols):]]
-    signature = (tuple(map(tuple, cell)), tuple(species), tuple(map(len, groups)))
-    return signature, groups
+    signature = (tuple(species), tuple(map(len, groups)))
+    return signature, (cell, groups)
 
 
 def same_cell_geometry(first, second):
-    """Compare periodic coordinates directly across arbitrary rounding boundaries."""
+    """Compare periodic coordinates modulo translation and unimodular cell basis."""
     import numpy as np
     from scipy.spatial import cKDTree
 
-    for left, right in zip(first, second, strict=True):
-        distances, indices = cKDTree(right, boxsize=1.0).query(left, p=np.inf)
-        if np.any(distances > 1e-12) or len(set(indices)) != len(left):
+    first_cell, first_sites = first
+    second_cell, second_sites = second
+    if not np.array_equal(first_cell, second_cell):
+        try:
+            basis = np.linalg.solve(second_cell.T, first_cell.T).T
+        except np.linalg.LinAlgError:
             return False
-    return True
+        integer_basis = np.rint(basis)
+        if (not np.allclose(basis, integer_basis, rtol=0, atol=1e-10)
+                or not np.isclose(abs(np.linalg.det(integer_basis)), 1, rtol=0, atol=1e-10)):
+            return False
+        first_sites = [np.remainder(group @ integer_basis, 1.0) for group in map(np.asarray, first_sites)]
+
+    trees = [cKDTree(right, boxsize=1.0) for right in second_sites]
+    anchor = min(range(len(first_sites)), key=lambda index: len(first_sites[index]))
+
+    def matches(shift):
+        for left, tree in zip(first_sites, trees, strict=True):
+            shifted = np.asarray(left) + shift
+            distances, indices = tree.query(shifted, p=np.inf)
+            if np.any(distances > 1e-12) or len(set(indices)) != len(left):
+                return False
+        return True
+
+    if matches(0.0):
+        return True
+    origin = first_sites[anchor][0]
+    return any(matches(np.asarray(position) - origin) for position in second_sites[anchor])
 
 
 def describe_structure(structure: dict, settings: dict) -> dict[str, float]:

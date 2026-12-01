@@ -86,6 +86,25 @@ def predict_model(model, X, feature_names) -> np.ndarray:
     return _predict_expression(model["expression"], values, names)
 
 
+def fit_reference_model(train_X, train_y, train_groups, names, units, features):
+    """Fit a predeclared linear feature family without inspecting the final holdout."""
+    X = _feature_matrix(train_X, names)
+    y = _real_array(train_y)
+    folds = _group_folds(train_groups, len(y))
+    library = [((names.index(name), 1),) for name in features]
+
+    def fit(matrix, target):
+        return _sparse_path(matrix, target, names, library, len(library))[-1]
+
+    expression = fit(X, y)
+    fold_expressions = [fit(X[~test], y[~test]) for test in folds]
+    validation = _cv_score(X, y, names, folds, fold_expressions)
+    if validation is None:
+        raise ValueError("reference model fold errors exceed finite floating point range")
+    terms = len(expression) - 2 if expression[0] == "+" else 0
+    return _model(expression, validation, "reference", len(folds), terms, names, units, X)
+
+
 def _feature_names(feature_names):
     if isinstance(feature_names, str):
         raise ValueError("feature names must be a sequence of unique nonempty strings")
@@ -167,7 +186,11 @@ def _cv_score(X, y, names, folds, fold_expressions):
     except ValueError:
         return None
     score = _rmse(residual)
-    return score if np.isfinite(score) else None
+    if not np.isfinite(score):
+        return None
+    scores = [_rmse(residual[test]) for test in folds]
+    # Overlapping fits give descriptive ranges rather than confidence intervals.
+    return score, scores
 
 
 def _term_library(feature_count):
@@ -328,7 +351,7 @@ def _predict_expression(expression, X, names):
     return np.broadcast_to(result, (len(X),)).copy()
 
 
-def _model(expression, score, backend, fold_count, term_count, names, units, X):
+def _model(expression, validation, backend, fold_count, term_count, names, units, X):
     symbols = {name: sympy.Symbol(f"q{index}") for index, name in enumerate(names)}
     expected = _predict_expression(expression, X, names)
     formula = _to_sympy(expression, symbols)
@@ -339,14 +362,18 @@ def _model(expression, score, backend, fold_count, term_count, names, units, X):
             raise ValueError("exported equation does not reproduce its serialized predictions")
     labels = {str(symbol): name if name.isidentifier() else repr(name) for name, symbol in symbols.items()}
     display = re.sub(r"\bq[0-9]+\b", lambda match: labels[match[0]], sympy.sstr(formula))
+    score, fold_scores = validation
     return {
         "backend": backend,
-        "equation": f"E_f / eV = {display}",
+        "equation": f"E / eV = {display}",
         "expression": expression,
         "cv_rmse_ev": score,
+        "cv_fold_rmse_ev": fold_scores,
+        "cv_fold_rmse_range_ev": [min(fold_scores), max(fold_scores)],
         "cv_scope": "leave_one_training_supercell_group_out",
         "cv_algorithm": {"intercept": "fold_mean", "sparse": "foldwise_sparse_beam_search",
-                         "pysr": "foldwise_pysr_search"}[backend],
+                         "pysr": "foldwise_pysr_search",
+                         "reference": "foldwise_linear_subset_from_declared_features"}[backend],
         "cv_fold_count": fold_count,
         "term_count": term_count,
         "target_unit": "eV",

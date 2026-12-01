@@ -99,13 +99,17 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 
 `discover` 从周期 Ni–O 结构计算氧空位距离、局部 Ni–O–Ni 键角、配位和键长畸变。它按训练超胞族整组交叉验证筛选能量公式，对未见超胞族输出误差和恒定能量基线。在提供未标注构型时，报告也会列出候选模型的预测分歧及超出训练范围的特征。
 
+`materials-import` 可以从明确列出本地文件、计算协议和结构等价关系的清单审计 VASP 与 Wannier90 输入，再生成可交给 `discover` 的数据集。 [材料数据清单与用法](docs/MATERIALS_DATA.md)
+
 ~~~sh
 python -m pip install -e ".[research]"
 python examples/physics_discovery/synthetic.py vacancy-synthetic.json
 python -m phyaos discover vacancy-synthetic.json --autoresearch-dir .phyaos/vacancy-lab
 ~~~
 
-数据集包含共同的 `target_reference` 和 `samples`。每个样本给出唯一 `id`、超胞族 `group`、`split`（`train` 或 `holdout`）、`energy_ev` 及 `structure`。结构使用以 Å 为单位的 `cell_angstrom`，以及 `sites` 中的元素和分数坐标。至少两个氧空位的位置写入 `vacancies_fractional`。训练至少需要两个族，留出集至少需要一个独立族。程序拒绝跨集合重复的族标签，也检查同一晶胞和原点下的重复结构，忽略位点顺序和周期镜像。再定向、原点变换或扩胞形成的等价构型，由使用者在拆分前分到同一族。[合成输入样例](examples/physics_discovery/synthetic.py)
+数据集包含共同的 `target_reference` 和 `samples`。每个样本给出唯一 `id`、超胞族 `group`、`split`（`train` 或 `holdout`）、`energy_ev` 及 `structure`。结构使用以 Å 为单位的 `cell_angstrom`，以及 `sites` 中的元素和分数坐标。至少两个氧空位的位置写入 `vacancies_fractional`。训练至少需要两个族，留出集至少需要一个独立族。程序检查组间由位点重排、共同平移和整数幺模换基产生的周期别名。涉及母相空间群、跨尺寸复制或整体旋转的等价构型，须在拆分前用同一 `configuration_orbit` 归入同族。可用数据集级 `feature_phase` 声明 `initial` 或 `relaxed`，并检查样本和后续候选与该阶段相容。[合成输入样例](examples/physics_discovery/synthetic.py)
+
+报告的比较项包含截距、距离和局部结构基线。提供预先冻结的母相簇相关时，还可计算簇展开基线。每个模型输出训练折的误差范围、留出误差及分组结果，训练折范围用于描述各族带来的波动。 [簇相关及验收条件](docs/MATERIALS_DATA.md)
 
 可通过 `descriptor_settings` 全局设置 `ni_o_cutoff_angstrom` 和 `vacancy_neighborhood_angstrom`。可选 `electronic_features` 声明 `crystal_field_splitting_ev`、`magnetic_moment_mu_b` 或 `hopping_ev`，声明的值随各行的 `electronic` 字段提供。电子结构标量采用一致的参照和规约。倾转是从桥氧角度估算的局部标量。每列特征数值表示物理量与其指定单位量的比值，公式整体输出 eV。可安装 `.[research,pysr]` 并传入 `--backend pysr` 使用 Julia 支持的 PySR 搜索。[PySR 单位](https://pysr.ai/dev/examples/physics)
 

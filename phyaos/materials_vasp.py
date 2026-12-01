@@ -7,6 +7,7 @@ import re
 
 NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
 SCF_ROW = re.compile(rf"\s*[A-Za-z][\w-]*:\s+(\d+)\s+{NUMBER}\s+({NUMBER})\s+({NUMBER})(?:\s|$)")
+SCF_PREFIX = re.compile(r"\s*[A-Za-z][\w-]*:\s+\d+\b")
 IONIC_ROW = re.compile(rf"\s*(\d+)\s+F\s*=\s*({NUMBER})\s+E0\s*=\s*({NUMBER})(?:\s|$)")
 TOTEN = re.compile(rf"^\s*free\s+energy\s+TOTEN\s*=\s*({NUMBER})\s+eV", re.MULTILINE)
 EXTRAPOLATED = re.compile(rf"^\s*energy\s+without\s+entropy\s*=\s*({NUMBER})\s+energy\(sigma->0\)\s*=\s*({NUMBER})", re.MULTILINE)
@@ -101,20 +102,27 @@ def parse_kpoints(text: str) -> list[str]:
 
 def parse_oszicar(text: str) -> dict:
     steps = []
-    pending = []
+    pending = 0
+    last_deltas = None
     valid_sequence = True
     for line in text.splitlines():
         if match := SCF_ROW.match(line):
-            number = int(match[1])
-            valid_sequence &= number == len(pending) + 1
-            pending.append((vasp_float(match[2]), vasp_float(match[3])))
+            pending += 1
+            valid_sequence &= int(match[1]) == pending
+            last_deltas = (match[2], match[3])
+        elif SCF_PREFIX.match(line):
+            valid_sequence = False
         elif match := IONIC_ROW.match(line):
             valid_sequence &= int(match[1]) == len(steps) + 1 and bool(pending)
             total = re.search(rf"\bmag\s*=\s*({NUMBER})(?:\s|$)", line)
+            try:
+                deltas = tuple(vasp_float(value) for value in last_deltas) if last_deltas else None
+            except ValueError:
+                deltas = None
             steps.append({"free": vasp_float(match[2]), "sigma_zero": vasp_float(match[3]),
-                          "scf_deltas_ev": pending[-1] if pending else None,
+                          "scf_deltas_ev": deltas,
                           "total_moment_mu_b": vasp_float(total[1]) if total else None})
-            pending = []
+            pending, last_deltas = 0, None
     return {"steps": steps, "complete_steps_only": bool(steps) and valid_sequence and not pending}
 
 
@@ -205,6 +213,8 @@ def assess_convergence(incar: dict, oszicar: dict, outcar: dict, atom_count: int
         return result
     if static and not outcar:
         result["completion_evidence"] = "static_oszicar_summary"
+    if any(step["scf_deltas_ev"] is None for step in steps):
+        return result
     result["electronic"] = "pass" if all(
         all(abs(delta) < ediff for delta in step["scf_deltas_ev"]) for step in steps
     ) else "fail"

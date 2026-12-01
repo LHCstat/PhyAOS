@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | P0-01 | 单一版本来源、基本与完整安装、离线快启、架构、许可核查、Tag 和 Release 流程。独立复核干净 checkout 和构建归档 | `main` 已建立。开发版本 `0.2.0.dev0`，正式 Tag 和 Release 待里程碑 A 验证。仓库许可待所有者决定，默认分支待授权 |
 | P0-02 | 在 `round2/ci` 独立工作树开发。Windows 和 Linux × 3.11/3.12/3.13、较新 Python 试验、真实 Linux Docker、静态检查、覆盖率、独立安装。托管证据绑定提交 | 已整合，Windows 3.13 离线验证和独立复核通过。托管矩阵、Ruff 和本次真实 Docker 待验证 |
-| P0-03 | 在 `round2/data` 独立工作树开发本地适配。随后验证相容队列、结构等价和超胞留出、基线和描述符；分别记录离线和真实验收 | 可从授权连接器读取私有来源的仓库元数据，未提取原始文件。已核对结构和能量资料类型，元数据不足以确认计算相容、收敛或独立超胞覆盖。真实验收存在阻塞 |
+| P0-03 | 在 `round2/data` 独立工作树开发本地适配。随后验证相容队列、结构等价和超胞留出、基线和描述符；分别记录离线和真实验收 | 导入和模型对照已实现。合成测试通过，独立初审反例已修复。私有源已本地只读盘点，真实科研验收仍缺有依据的相容队列和超胞等价关系 |
 
 - 现有九个模块及其 CLI 作为兼容接口。编排器通过可注册执行器复用这些入口，持久状态需保存输入、证据、预算和恢复决策。编排器规划限在执行器与权限白名单内。复现和基准保持独立评价器。
 - 支持矩阵将普通离线、实际 Docker、模拟 Agent 和获授权的真实 Agent 分别记录。软件测试和真实科研结果分别验收。源数据镜像、私有元数据、缓存和派生输出留在本地管理目录。
@@ -38,6 +38,14 @@
 - 离线测试必须与四项已知真实 Docker 跳过的 ID 和原因完全一致。Linux 容器作业要求四项实际 Docker 用例完成且测试零跳过。CI 不使用真实 Agent 账户。 [GitHub Actions 的 Python 构建和测试](https://docs.github.com/en/actions/use-cases-and-examples/building-and-testing/building-and-testing-python)
 - 独立 CI 分支 `round2/ci@96adba2` 整合为 `6623157`。在 Windows 3.13.0 复跑 164 项，160 项通过、4 项按预期跳过，合并子进程的分支覆盖率为 82.42%。独立子 Agent 复跑得到同样通过和跳过数，并确认仅装基础包时门禁准确拦截额外跳过。托管作业证据待回填。
 - 第一次主线托管运行 `bd49318` 的 Linux 离线三版本、Linux Docker、Windows/Linux wheel 和 Ubuntu 3.14 试验均通过。Ruff 0.17.6 启用了未显式约定的风格规则并报出 130 条，其中 3 条是未使用导入。修复未用导入，并明确门禁为 Python 语法、常见代码错误及未定义/未使用名称的 `E4,E7,E9,F`。 [首轮运行](https://github.com/LHCstat/PhyAOS/actions/runs/46690706441) · [静态作业日志](https://github.com/LHCstat/PhyAOS/actions/runs/46690706441/job/142797008577)
+- 第二次托管运行 `6ccbb38` 通过 9/11 个作业。Windows Python 3.11 的 `shutil.which()` 对带目录的路径不应用 PATHEXT，导致 Git 和 Agent 命令找不到。继续限制搜索到 PATH 中的绝对路径，并补上版本特异的后缀回归测试。Ruff 的剩余 E741 已通过更明确的轨道变量名修复。真实 Linux Docker 本轮 33 项通过、零跳过，两个 OS 的 wheel 均在空环境安装并通过 FHS 校验，Ubuntu 3.14 的离线 164 项中 4 项按预期跳过。 [第二轮运行](https://github.com/LHCstat/PhyAOS/actions/runs/46691415139) · [Windows 3.11 日志](https://github.com/LHCstat/PhyAOS/actions/runs/46691415139/job/142799547143) · [容器日志](https://github.com/LHCstat/PhyAOS/actions/runs/46691415139/job/142799547526) · [Python 可执行文件查找](https://docs.python.org/3/library/shutil.html#shutil.which)
+
+#### P0-03 · 材料数据与物理模型
+
+- `materials-import` 读取显式本地清单，记录源文件 SHA-256、原始能量口径、输入设置、结构、收敛及磁矩证据，复用 ASE 和已有 Wannier90 数学检查。仅在一个计算相容的队列能按独立超胞族拆分时生成 `discover` 数据。鉴别 Wannier 轨道和自旋、计算可比的电子描述符需要外部证据。 [材料导入契约](docs/MATERIALS_DATA.md) · [ASE VASP 接口](https://docs.ase-lib.org/_modules/ase/io/vasp.html) · [VASP OUTCAR](https://vasp.at/wiki/OUTCAR) · [Wannier90 输出规范](https://wannier90.readthedocs.io/en/latest/user_guide/wannier90/files/)
+- 独立初审复现截断或串接 OUTCAR 误判、声明文件缺失仍入列、母晶格不一致、幺模换基泄漏以及候选阶段混用。修复将能量绑定到单次终止记录、检查声明文件和母晶格度量、阻止组间平移与幺模换基等价，以及据声明阶段约束候选。母相空间群或跨规模等价仍需经核验的轨道标签。导入分支的两个实现提交整合为 `1b687b1`、`698a225`。
+- `discover` 单独报告截距、距离和局部 Ni–O 结构基线。簇展开使用按固定母相定义并预先冻结的相关量。保留选模过程、逐训练折误差范围、独立留出误差和候选预测分歧。数据来源区分 `synthetic`、`real` 和 `unverified`。训练折范围表示观测波动；真实泛化与物理因果需要额外证据。 [icet 工作流](https://icet.materialsmodeling.org/get_started/workflow.html) · [按组交叉验证](https://scikit-learn.org/stable/modules/cross_validation.html)
+- 按任务指定的私有来源在本机只读核对锁定快照。结构、弛豫结构、输入和能量表可解析，OSZICAR 中发现非最终 SCF 步的超大指数值。修正后所有检测到的 OSZICAR 均提取到有限的最终 SCF 差值。原始文件和盘点证据保存在本地忽略目录，未向公开仓库提交。还缺足以确认整批计算设置、负 EDIFFG 对应最终力、统一能量参照及母相占位等价关系的资料。未用该批数据训练模型，也没有真实 La₃Ni₂O₇ 独立留出成绩。
 
 ## 第一轮 · 阶段与范围
 

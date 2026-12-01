@@ -33,10 +33,11 @@ dev = ["coverage>=7.10", "ruff>=0.11,<1"]
 phyaos = "phyaos.__main__:main"
 
 [tool.setuptools]
-packages = ["phyaos", "phyaos._slurm_checker"]
+packages = ["phyaos", "phyaos._slurm_checker", "phyaos._wannier_checker"]
 
 [tool.setuptools.package-dir]
 "phyaos._slurm_checker" = "skills/materials/slurm-management/scripts"
+"phyaos._wannier_checker" = "skills/materials/tight-binding-analysis/scripts"
 
 [tool.setuptools.dynamic]
 version = {attr = "phyaos.__version__"}

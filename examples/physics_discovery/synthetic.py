@@ -28,6 +28,7 @@ def dataset():
     ]
     return {
         "target_reference": "synthetic vacancy-pair energy",
+        "provenance": {"source": {"classification": "synthetic"}},
         "samples": [
             {"id": f"{group}-{index}", "group": group, "split": split,
              "structure": structure(distance, width), "energy_ev": 1.1 + 2.6 / distance ** 2}

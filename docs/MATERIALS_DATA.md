@@ -75,3 +75,8 @@ python -m phyaos discover dataset.json
 ```sh
 python -m unittest discover -s tests -p 'test_materials_import.py' -v
 ```
+## 模型比较
+
+发现报告保留清单声明的数据分类、数据集哈希及几何阶段。先冻结超胞族与训练、留出划分，再运行模型。距离基线使用空位间最小镜像距离的逆平方均值。局部结构基线使用桥氧键角、Ni 配位和 Ni–O 键长畸变。初始和弛豫结构用于不同的预测问题，候选只能使用所声明的分析阶段。
+
+可在 `discover` 输入中提供 `cluster_expansion` 对象，其中 `source` 记录生成方法与固定母相，`columns` 列出最多 16 个无量纲相关量。各 `samples` 行用 `cluster_correlations` 按同一顺序供值。例如用 icet 预先冻结母相、占位、超胞映射、二体和三体簇空间，并保存软件版本及生成输入的哈希。模型仅用训练能量拟合，簇相关需要在能量盲态下定义。训练折误差范围是描述性结果，超胞族少时无法据此校准预测区间。 [icet 的簇展开工作流](https://icet.materialsmodeling.org/get_started/workflow.html)

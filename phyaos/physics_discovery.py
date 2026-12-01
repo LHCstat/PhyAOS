@@ -5,7 +5,7 @@ import math
 
 from .autoresearch import json_digest, numeric_score
 from .physics_descriptors import DESCRIPTOR_UNITS, comparison_geometry, describe_structure, same_cell_geometry
-from .physics_models import fit_models, predict_model
+from .physics_models import fit_models, fit_reference_model, predict_model
 
 
 ELECTRONIC_UNITS = {
@@ -32,7 +32,8 @@ def partitions(samples):
         raise ValueError("samples must be a nonempty array")
     splits = {"train": [], "holdout": []}
     group_splits = {}
-    structure_splits = defaultdict(list)
+    geometry_groups = defaultdict(list)
+    orbit_groups = {}
     seen = set()
     for row in samples:
         if not isinstance(row, dict):
@@ -47,14 +48,19 @@ def partitions(samples):
         seen.add(name)
         if group_splits.setdefault(group, split) != split:
             raise ValueError(f"Supercell group {group!r} occurs in both train and holdout")
+        if "configuration_orbit" in row:
+            orbit = identifier(row["configuration_orbit"], f"{name} configuration_orbit")
+            if orbit_groups.setdefault(orbit, group) != group:
+                raise ValueError(f"configuration_orbit {orbit!r} occurs in distinct supercell groups")
         try:
             signature, positions = comparison_geometry(row.get("structure"))
         except ValueError as error:
             raise ValueError(f"{name}: {error}") from error
-        other = "holdout" if split == "train" else "train"
-        if any(same_cell_geometry(positions, prior) for prior in structure_splits[(other, signature)]):
-            raise ValueError(f"Same supplied structure for {name!r} occurs in both train and holdout")
-        structure_splits[(split, signature)].append(positions)
+        for prior_group, prior_split, prior in geometry_groups[signature]:
+            if prior_group != group and same_cell_geometry(positions, prior):
+                boundary = "both train and holdout" if split != prior_split else f"multiple {split} groups"
+                raise ValueError(f"Same supplied structure for {name!r} occurs in {boundary}")
+        geometry_groups[signature].append((group, split, positions))
         splits[split].append(row)
     training_groups = sorted(group for group, split in group_splits.items() if split == "train")
     if len(training_groups) < 2 or not splits["holdout"]:
@@ -127,7 +133,7 @@ def outside_range(value, lower, upper):
             or value > upper and not math.isclose(value, upper, rel_tol=1e-12, abs_tol=1e-12))
 
 
-def rank_followups(rows, sample_ids, settings, electronic, models, train, names):
+def rank_followups(rows, sample_ids, settings, electronic, models, train, names, phase):
     if not isinstance(rows, list):
         raise ValueError("candidate_configurations must be an array")
     minimum, maximum = {}, {}
@@ -140,6 +146,8 @@ def rank_followups(rows, sample_ids, settings, electronic, models, train, names)
         if not isinstance(row, dict) or "energy_ev" in row:
             raise ValueError("Candidate configurations must be unlabeled objects")
         name = identifier(row.get("id"), "candidate id")
+        if row.get("feature_phase", phase) != phase:
+            raise ValueError(f"{name} feature_phase must match the training feature_phase")
         if name in seen:
             raise ValueError(f"Duplicate configuration id {name!r}")
         seen.add(name)
@@ -171,10 +179,62 @@ def rank_followups(rows, sample_ids, settings, electronic, models, train, names)
     ))
 
 
+def cluster_design(spec, rows):
+    if not isinstance(spec, dict):
+        raise ValueError("cluster_expansion must be an object")
+    source = identifier(spec.get("source"), "cluster_expansion source")
+    columns = spec.get("columns")
+    if not isinstance(columns, list) or not 1 <= len(columns) <= 16:
+        raise ValueError("cluster_expansion must declare between 1 and 16 columns")
+    names = tuple(identifier(name, "cluster_expansion column") for name in columns)
+    if len(set(names)) != len(names):
+        raise ValueError("cluster_expansion columns must be distinct")
+    matrix = []
+    for row in rows:
+        values = row.get("cluster_correlations")
+        if not isinstance(values, list) or len(values) != len(names):
+            raise ValueError(f"{row['id']} must supply one cluster correlation per declared column")
+        matrix.append([energy(value, f"{row['id']} cluster correlation") for value in values])
+    return source, names, matrix
+
+
+def evaluate_comparisons(dataset, train, holdout, train_x, train_y, holdout_x, holdout_y, names, units, baseline):
+    groups = [row["group"] for row in train]
+    references = {
+        "distance": ("vacancy_pair_inverse_square_mean",),
+        "local_structure": (
+            "local_ni_o_ni_angle_mean", "local_ni_coordination_mean", "local_ni_o_bond_length_distortion_mean",
+        ),
+    }
+    models = {"intercept": baseline}
+    for label, features in references.items():
+        models[label] = fit_reference_model(train_x, train_y, groups, names, units, features)
+    comparison = {
+        label: {"model": model, "holdout": evaluate_holdout(model, baseline, holdout, holdout_y, holdout_x, names)}
+        for label, model in models.items()
+    }
+    if "cluster_expansion" in dataset:
+        source, cluster_names, matrix = cluster_design(dataset["cluster_expansion"], [*train, *holdout])
+        cluster_units = dict.fromkeys(cluster_names, "1")
+        model = fit_reference_model(matrix[:len(train)], train_y, groups, cluster_names, cluster_units, cluster_names)
+        comparison["cluster_expansion"] = {
+            "source": source, "columns": cluster_names, "model": model,
+            "holdout": evaluate_holdout(model, baseline, holdout, holdout_y, matrix[len(train):], cluster_names),
+        }
+    else:
+        comparison["cluster_expansion"] = {"status": "unavailable", "reason": "No frozen cluster correlations supplied"}
+    return comparison
+
+
 def discover(dataset, *, max_terms=3, backend="sparse", seed=0):
     if not isinstance(dataset, dict):
         raise ValueError("Dataset must be a JSON object")
     reference = identifier(dataset.get("target_reference"), "target_reference")
+    provenance = dataset.get("provenance", {})
+    source = provenance.get("source", {}) if isinstance(provenance, dict) else {}
+    classification = source.get("classification", "unverified") if isinstance(source, dict) else "unverified"
+    if classification not in ("synthetic", "real", "unverified"):
+        raise ValueError("source classification must be synthetic, real, or unverified")
     settings = dataset.get("descriptor_settings", {})
     if not isinstance(settings, dict):
         raise ValueError("descriptor_settings must be an object")
@@ -187,11 +247,17 @@ def discover(dataset, *, max_terms=3, backend="sparse", seed=0):
     names = tuple(units)
     splits, train_groups = partitions(dataset.get("samples"))
     train, holdout = splits["train"], splits["holdout"]
+    phase = dataset.get("feature_phase", "unknown")
+    if phase not in ("initial", "relaxed", "unknown") or any(
+        row.get("feature_phase", phase) != phase for row in [*train, *holdout]
+    ):
+        raise ValueError("feature_phase must declare one consistent initial, relaxed, or unknown geometry stage")
 
     train_features = [feature_mapping(row, settings, electronic) for row in train]
     train_y = [energy(row.get("energy_ev"), f"{row['id']} energy_ev") for row in train]
+    train_x = [[features[name] for name in names] for features in train_features]
     models = fit_models(
-        [[features[name] for name in names] for features in train_features],
+        train_x,
         train_y, [row["group"] for row in train], names, units,
         max_terms=max_terms, backend=backend, seed=seed,
     )
@@ -200,23 +266,26 @@ def discover(dataset, *, max_terms=3, backend="sparse", seed=0):
 
     holdout_features = [feature_mapping(row, settings, electronic) for row in holdout]
     holdout_y = [energy(row.get("energy_ev"), f"{row['id']} energy_ev") for row in holdout]
+    holdout_x = [[features[name] for name in names] for features in holdout_features]
     report = {
         "schema_version": 1,
         "dataset_sha256": json_digest(dataset),
+        "data_classification": classification,
         "target": {"unit": "eV", "reference": reference},
         "feature_units": units,
+        "feature_phase": phase,
         "descriptor_settings": settings,
         "train_groups": train_groups,
         "train_count": len(train),
         "models": models,
         "selected": selected,
-        "holdout": evaluate_holdout(
-            selected, baseline, holdout, holdout_y,
-            [[features[name] for name in names] for features in holdout_features], names,
+        "holdout": evaluate_holdout(selected, baseline, holdout, holdout_y, holdout_x, names),
+        "model_comparison": evaluate_comparisons(
+            dataset, train, holdout, train_x, train_y, holdout_x, holdout_y, names, units, baseline,
         ),
         "followup_configurations": rank_followups(
             dataset.get("candidate_configurations", []), [row["id"] for row in dataset["samples"]],
-            settings, electronic, models, train_features, names,
+            settings, electronic, models, train_features, names, phase,
         ),
     }
     cases = {

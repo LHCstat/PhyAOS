@@ -90,6 +90,17 @@ class MaterialsImportTests(unittest.TestCase):
 
         return import_materials(self.manifest, self.root)
 
+    def test_only_final_scf_deltas_determine_electronic_convergence(self):
+        from phyaos.materials_vasp import assess_convergence, parse_incar, parse_oszicar
+
+        early_overflow = OSZICAR.replace("-.1000E-01", "-.1000E+350")
+        parsed = parse_oszicar(early_overflow)
+        self.assertEqual(assess_convergence(parse_incar(INCAR), parsed, {}, 4)["electronic"], "pass")
+        final_overflow = early_overflow.replace("-.1000E-06", "-.1000E+350")
+        parsed = parse_oszicar(final_overflow)
+        self.assertEqual(parsed["steps"][0]["sigma_zero"], -12.03)
+        self.assertEqual(assess_convergence(parse_incar(INCAR), parsed, {}, 4)["electronic"], "unknown")
+
     def test_provenance_extracts_energy_kinds_and_only_qualified_discovery_dataset(self):
         report = self.load()
         self.assertEqual(report["status"], "dataset_ready")
