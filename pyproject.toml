@@ -11,6 +11,8 @@ requires-python = ">=3.11"
 
 [project.optional-dependencies]
 skills = ["PyYAML>=6"]
+research = ["ase>=3.23", "numpy>=1.26", "scipy>=1.11", "sympy>=1.12"]
+pysr = ["pysr>=1.5.9,<2"]
 
 [project.scripts]
 phyaos = "phyaos.__main__:main"

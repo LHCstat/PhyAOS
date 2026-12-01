@@ -46,7 +46,7 @@ class AutoResearchTests(unittest.TestCase):
             ["git", "-C", str(self.repo), *arguments], stderr=subprocess.PIPE, text=True
         ).strip()
 
-    def proposal(self, name, code, feedback=None):
+    def proposal(self, name, code, feedback=None, *, forbidden=()):
         script = self.root / f"{name}.py"
         feedback_check = f"assert {feedback!r} in prompt\n" if feedback else ""
         script.write_text(
@@ -54,6 +54,7 @@ class AutoResearchTests(unittest.TestCase):
             "assert not pathlib.Path('evaluate.py').exists()\n"
             "prompt = sys.stdin.buffer.read().decode('utf-8')\n"
             "assert '391' not in prompt\n"
+            f"assert all(value not in prompt for value in {forbidden!r})\n"
             f"{feedback_check}"
             f"pathlib.Path('experiment.py').write_text({code!r}, encoding='utf-8')\n"
             "pathlib.Path('evaluate.py').write_text('raise RuntimeError()')\n"
@@ -78,6 +79,7 @@ class AutoResearchTests(unittest.TestCase):
             self.proposal("worse", EXPERIMENT.format("20"), '"decision": "accepted", "score": 0'),
         )
         self.assertEqual(report["status"], "completed")
+        self.assertNotIn("case_inputs_only", report)
         self.assertEqual(report["baseline"]["score"], 5)
         self.assertEqual(report["selected"]["score"], 0, report)
         self.assertEqual([item["decision"] for item in report["attempts"]], ["accepted", "rejected"])
@@ -87,6 +89,68 @@ class AutoResearchTests(unittest.TestCase):
         lab_directory = self.state / "labs" / report["lab_id"]
         self.assertEqual((lab_directory / "best_experiment.py").read_text(), improved)
         self.assertEqual(json.loads((lab_directory / "report.json").read_text()), report)
+
+    def test_case_inputs_only_keeps_targets_with_the_evaluator_on_both_splits(self):
+        experiment = (
+            'import json, sys\n'
+            'inputs = json.load(sys.stdin)\n'
+            'assert inputs in ([1, 2], [391])\n'
+            'print(json.dumps([{} for x in inputs]))\n'
+        )
+        (self.repo / "experiment.py").write_text(experiment.format("0"), encoding="utf-8")
+        self.git("add", "experiment.py")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                 "commit", "-qm", "labeled experiment")
+        train = {
+            "inputs": [1, 2],
+            "targets": {"expected": [1, 4], "marker": "train-target-marker"},
+            "metadata": "train-metadata-marker",
+        }
+        holdout = {"inputs": [391], "targets": {"expected": [152881], "marker": "holdout-target-marker"}}
+        self.evaluator.write_text(
+            EVALUATOR.replace(
+                'expected = [x ** 2 for x in evaluation["cases"]]',
+                f'cases_by_split = {{"train": {train!r}, "holdout": {holdout!r}}}\n'
+                'assert evaluation["cases"] == cases_by_split[evaluation["split"]]\n'
+                'expected = evaluation["cases"]["targets"]["expected"]',
+            ),
+            encoding="utf-8",
+        )
+        config = LabConfig(self.repo, self.evaluator, "claude", iterations=2, case_inputs_only=True)
+        forbidden = ("train-target-marker", "train-metadata-marker", "holdout-target-marker", "152881")
+        proposals = [
+            self.proposal("better", experiment.format("x ** 2"), forbidden=forbidden),
+            self.proposal("worse", experiment.format("20"), forbidden=forbidden),
+        ]
+        with patch("phyaos.runtime.resolve_command", side_effect=proposals):
+            report = Lab(self.state).optimize(config, "Improve the square approximation.", train, holdout)
+
+        self.assertEqual(report["status"], "completed", report)
+        self.assertIs(report["case_inputs_only"], True)
+        persisted = json.loads((Path(report["directory"]) / "report.json").read_text(encoding="utf-8"))
+        self.assertIs(persisted["case_inputs_only"], True)
+        self.assertEqual(report["baseline"]["score"], 5)
+        self.assertEqual([item["decision"] for item in report["attempts"]], ["accepted", "rejected"])
+        self.assertEqual(report["selected"]["score"], 0)
+        self.assertEqual(report["holdout"]["baseline"]["score"], 152881)
+        self.assertEqual(report["holdout"]["candidate"]["score"], 0)
+
+    def test_case_inputs_only_rejects_invalid_wrappers_before_model_work(self):
+        config = LabConfig(self.repo, self.evaluator, "claude", case_inputs_only=True)
+        valid = {"inputs": [1], "targets": [1]}
+        for split, train, holdout in (
+            ("train", [], None),
+            ("train", {}, None),
+            ("train", None, None),
+            ("train", {"targets": [1]}, None),
+            ("holdout", valid, {}),
+            ("holdout", valid, {"inputs": [1]}),
+        ):
+            with self.subTest(split=split, train=train, holdout=holdout):
+                with patch("phyaos.runtime.resolve_command", side_effect=AssertionError("model started")):
+                    with self.assertRaisesRegex(ValueError, rf"{split} cases.*inputs.*targets"):
+                        Lab(self.state).optimize(config, "Improve the square approximation.", train, holdout)
+                self.assertFalse(self.state.exists())
 
     def test_keeps_last_accepted_version_after_a_broken_trial(self):
         report = self.optimize(self.proposal("broken", "raise RuntimeError('fixture')\n"))

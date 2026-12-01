@@ -1,6 +1,7 @@
 """PhyAOS command-line entry point."""
 
 import argparse
+from contextlib import nullcontext, redirect_stdout
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -51,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     optimize.add_argument("--evaluator", type=Path, required=True)
     optimize.add_argument("--train-cases", type=Path, required=True)
     optimize.add_argument("--holdout-cases", type=Path)
+    optimize.add_argument("--case-inputs-only", action="store_true",
+                          help="give candidates only the inputs field of a cases object")
     optimize.add_argument("--iterations", type=int, default=3)
     optimize.add_argument("--jobs", type=int, default=1, help="maximum concurrent candidates per batch")
     optimize.add_argument("--direction", choices=("min", "max"), default="min")
@@ -63,12 +66,45 @@ def main(argv: list[str] | None = None) -> int:
     execution.add_argument("--trust-local-code", action="store_true",
                            help="allow local execution of candidate Python and evaluate.py")
     execution.add_argument("--container-image", help="run candidate and evaluator in a local Linux Docker image")
+    discovery = commands.add_parser("discover", help="fit a vacancy energy law from periodic structures")
+    discovery.add_argument("dataset", type=Path)
+    discovery.add_argument("--backend", choices=("sparse", "pysr"), default="sparse")
+    discovery.add_argument("--max-terms", type=int, default=3)
+    discovery.add_argument("--seed", type=int, default=0)
+    discovery.add_argument("--autoresearch-dir", type=Path,
+                           help="create a committed seed and scorer-only datasets for optimize")
     add_skill_commands(commands)
     add_memory_commands(commands)
 
     args = parser.parse_args(argv)
     runtime = Runtime(args.state_dir)
     try:
+        if args.command == "discover":
+            from .physics_autoresearch import export_autoresearch
+
+            dataset = load_json(args.dataset.read_text(encoding="utf-8-sig"))
+            try:
+                from .physics_discovery import discover
+                from .physics_models import PySRUnavailable
+            except ModuleNotFoundError as error:
+                if error.name not in {"ase", "numpy", "sympy"}:
+                    raise
+                raise ValueError('Install the research extra with pip install -e ".[research]"') from error
+            try:
+                diagnostics = redirect_stdout(sys.stderr) if args.backend == "pysr" else nullcontext()
+                with diagnostics:
+                    report, cases = discover(dataset, max_terms=args.max_terms,
+                                             backend=args.backend, seed=args.seed)
+            except PySRUnavailable as error:
+                raise ValueError(str(error)) from error
+            except ModuleNotFoundError as error:
+                if error.name in {"ase", "scipy"}:
+                    raise ValueError('Install the research extra with pip install -e ".[research]"') from error
+                raise
+            if args.autoresearch_dir:
+                report["autoresearch"] = export_autoresearch(args.autoresearch_dir, report, cases)
+            print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+            return 0
         if args.command == "memory":
             report = run_memory_command(args)
             if isinstance(report, str):
@@ -90,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
                 min_improvement=args.min_improvement, guards=tuple(map(MetricGuard.parse, args.guard)),
                 budget_seconds=args.budget, step_timeout_seconds=args.step_timeout,
                 container_image=args.container_image,
+                case_inputs_only=args.case_inputs_only,
             )
             train = load_json(args.train_cases.read_text(encoding="utf-8-sig"))
             holdout = None

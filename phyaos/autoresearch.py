@@ -58,6 +58,7 @@ class LabConfig:
     jobs: int = 1
     guards: tuple[MetricGuard, ...] = ()
     container_image: str | None = None
+    case_inputs_only: bool = False
 
     def __post_init__(self):
         if self.backend not in ADAPTERS or self.direction not in ("min", "max"):
@@ -100,6 +101,12 @@ def json_digest(value) -> str:
     return sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def validate_labeled_cases(cases, split: str) -> None:
+    if not isinstance(cases, dict) or "inputs" not in cases or "targets" not in cases:
+        raise ValueError(f"{split} cases must be a JSON object with 'inputs' and 'targets' keys "
+                         "in case-inputs-only mode")
+
+
 class Budget:
     def __init__(self, config: LabConfig):
         self.deadline = monotonic() + config.budget_seconds
@@ -113,8 +120,9 @@ class Budget:
 
 
 def score_candidate(source: bytes, scorer: bytes, cases, split: str, logs: Path,
-                    budget: Budget, runner: DockerRunner | None) -> dict:
-    predictions, elapsed = run_program(source, EXPERIMENT, cases, logs / "experiment",
+                    budget: Budget, runner: DockerRunner | None, *, case_inputs_only: bool = False) -> dict:
+    inputs = cases["inputs"] if case_inputs_only else cases
+    predictions, elapsed = run_program(source, EXPERIMENT, inputs, logs / "experiment",
                                        budget.remaining, budget.cancel, runner)
     request = {"cases": cases, "predictions": predictions, "split": split, "elapsed_seconds": elapsed}
     result, _ = run_program(scorer, "evaluate.py", request, logs / "evaluator",
@@ -166,6 +174,10 @@ class Lab:
     def optimize(self, config: LabConfig, problem: str, train_cases, holdout_cases=None) -> dict:
         if not problem.strip():
             raise ValueError("The research problem must be nonempty")
+        if config.case_inputs_only:
+            validate_labeled_cases(train_cases, "train")
+            if holdout_cases is not None:
+                validate_labeled_cases(holdout_cases, "holdout")
         source_repo = Path(git(config.repo.resolve(strict=True), "rev-parse", "--show-toplevel"))
         source_commit = git(source_repo, "rev-parse", "--verify", "HEAD^{commit}")
         experiment = config.experiment.as_posix()
@@ -199,6 +211,8 @@ class Lab:
             "directory": str(directory), "attempts": [],
             "baseline": None, "selected": None, "holdout": None, "error": None,
         }
+        if config.case_inputs_only:
+            report["case_inputs_only"] = True
         write_json(report_path, report)
         selected_source = original
         try:
@@ -215,7 +229,8 @@ class Lab:
             baseline_commit = record_commit(proposal_repo, original, "Record original experiment",
                                             parent=None, deadline=budget.deadline)
             training_score = score_candidate(original, scorer, train_cases, "train",
-                                             directory / "baseline", budget, runner)
+                                             directory / "baseline", budget, runner,
+                                             case_inputs_only=config.case_inputs_only)
             baseline = {"commit": baseline_commit, **training_score}
             report["baseline"] = report["selected"] = baseline
             guard_violations(baseline, baseline, config.guards)
@@ -262,7 +277,8 @@ class Lab:
                     report.update(status="failed", error="Every agent attempt failed")
             if report["status"] == "running" and holdout_cases is not None:
                 holdout_base = score_candidate(original, scorer, holdout_cases, "holdout",
-                                               directory / "holdout-baseline", budget, runner)
+                                               directory / "holdout-baseline", budget, runner,
+                                               case_inputs_only=config.case_inputs_only)
                 guard_violations(holdout_base, holdout_base, config.guards)
                 holdout_pick = holdout_base
                 candidate_error = None
@@ -270,7 +286,8 @@ class Lab:
                 if report["selected"]["commit"] != baseline_commit:
                     try:
                         holdout_pick = score_candidate(selected_source, scorer, holdout_cases, "holdout",
-                                                       directory / "holdout-candidate", budget, runner)
+                                                       directory / "holdout-candidate", budget, runner,
+                                                       case_inputs_only=config.case_inputs_only)
                         violations = guard_violations(holdout_base, holdout_pick, config.guards)
                     except ExperimentError as error:
                         holdout_pick = None
@@ -348,7 +365,8 @@ class Lab:
                 return outcome, reference_source
             outcome["candidate_sha256"] = sha256(source).hexdigest()
             score = score_candidate(source, scorer, cases, "train",
-                                    directory / f"attempt-{number}", budget, runner)
+                                    directory / f"attempt-{number}", budget, runner,
+                                    case_inputs_only=config.case_inputs_only)
             outcome["guard_violations"] = guard_violations(baseline, score, config.guards)
         except (ExperimentError, FileNotFoundError) as error:
             outcome.update(decision="evaluation_failed", error=str(error))
