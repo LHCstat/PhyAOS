@@ -123,18 +123,24 @@ class PhysicsModelsTests(unittest.TestCase):
                 self.variable = sympy.Symbol(variable_names[0])
                 slope, intercept = np.polyfit(X[:, 0], y, 1)
                 self.expression = intercept + slope * self.variable
-                fit_values.append((self.seed, tuple(X[:, 0])))
+                fit_values.append((self.seed, tuple(X[:, 0]), tuple(variable_names)))
 
             def sympy(self):
                 return self.expression
 
         module.PySRRegressor = FakeRegressor
         with patch.dict(sys.modules, {"pysr": module}):
-            models = fit_models([[1], [2], [3], [4], [5], [6]], [3, 5, 7, 9, 11, 13],
-                                ["a", "a", "b", "b", "c", "c"], ["N"], ["1"], backend="pysr", seed=7)
+            features = [[value, 2, int(value <= 2)] for value in range(1, 7)]
+            models = fit_models(features, [3, 5, 7, 9, 11, 13],
+                                ["a", "a", "b", "b", "c", "c"], ["N", "constant", "group_signal"],
+                                ["1", "1", "1"], backend="pysr", seed=7)
 
-        self.assertEqual(sorted(fit_values), [(7, (1, 2, 3, 4)), (7, (1, 2, 3, 4, 5, 6)),
-                                              (7, (1, 2, 5, 6)), (7, (3, 4, 5, 6))])
+        self.assertEqual(sorted(fit_values), [
+            (7, (1, 2, 3, 4), ("q0", "q2")),
+            (7, (1, 2, 3, 4, 5, 6), ("q0", "q2")),
+            (7, (1, 2, 5, 6), ("q0", "q2")),
+            (7, (3, 4, 5, 6), ("q0",)),
+        ])
         self.assertEqual(models[0]["backend"], "pysr")
         self.assertLess(models[0]["cv_rmse_ev"], 1e-10)
         self.assertEqual(models[1]["backend"], "intercept")

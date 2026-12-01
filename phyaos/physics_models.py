@@ -35,7 +35,8 @@ def fit_models(train_X, train_y, train_groups, feature_names, feature_units, *,
     The sparse library contains single-feature powers and pairwise products and
     ratios. It uses a fixed tie order, independent of ``seed``. PySR uses a
     fixed search budget and a fresh serial search with ``seed`` for each fold
-    and the full training fit. For PySR, ``max_terms`` sets tree complexity;
+    and the full training fit. Each search drops columns that are constant
+    within the data it fits. For PySR, ``max_terms`` sets tree complexity;
     for sparse, it caps the number of nonintercept terms. Zero fits only an
     intercept. Inputs are numeric values in the supplied canonical feature units.
     """
@@ -407,6 +408,14 @@ def _pysr_expressions(X, y, names, folds, max_terms, seed):
         return _constant_expression(y), [_constant_expression(y[~test]) for test in folds]
 
     def fit(features, target):
+        peak = np.max(np.abs(features), axis=0)
+        scaled = features / np.where(peak > 0, peak, 1)
+        active = np.ptp(scaled, axis=0) > _RANK_TOLERANCE
+        if not active.any():
+            return _constant_expression(target)
+        active_symbols = {
+            symbol: name for (symbol, name), varies in zip(symbols.items(), active, strict=True) if varies
+        }
         with TemporaryDirectory(prefix="phyaos-pysr-") as output_directory:
             search = PySRRegressor(
                 binary_operators=["+", "-", "*", "/"],
@@ -428,8 +437,8 @@ def _pysr_expressions(X, y, names, folds, max_terms, seed):
                 input_stream="devnull",
                 output_directory=output_directory,
             )
-            search.fit(features, target, variable_names=list(symbols))
-            expression = _from_sympy(search.sympy(), symbols)
+            search.fit(features[:, active], target, variable_names=list(active_symbols))
+            expression = _from_sympy(search.sympy(), active_symbols)
             _predict_expression(expression, features, names)
             return expression
 
