@@ -104,6 +104,20 @@ python -m phyaos discover vacancy-synthetic.json --autoresearch-dir .phyaos/vaca
 python -m phyaos optimize .phyaos/vacancy-lab/problem.md --backend claude --repo .phyaos/vacancy-lab/seed --evaluator .phyaos/vacancy-lab/evaluate.py --train-cases .phyaos/vacancy-lab/train.json --holdout-cases .phyaos/vacancy-lab/holdout.json --case-inputs-only --iterations 1 --trust-local-code
 ~~~
 
+## 计算物理论文复现
+
+`reproduce fhs-2005` 重算 Fukui、Hatsugai、Suzuki 论文图 1(a–b) 的两张离散网格，验收中间带陈数、逐元胞相位和规范不变性。候选程序用波函数重叠，独立评价器用谱投影算符乘积得到相位。反转边界相位和常数哈密顿量提供两个数值对照。[论文及计算条件](https://arxiv.org/html/cond-mat/0503172v2)
+
+~~~sh
+python -m pip install -e ".[research]"
+python -m phyaos reproduce fhs-2005
+python -m phyaos verify-reproduction .phyaos/runs/reproductions/RUN_ID
+~~~
+
+运行返回包含 `directory` 的 JSON。将该目录传给归档验证命令。目录中的 `report.md` 汇总论文来源、假设、相位与对照结果。清单保存冻结任务、脚本、运行日志、原始相位和独立评价的哈希。验证期间会重新运行安装版本的独立评价器，并核对落盘结论与归档的进程输出。
+
+指定 `--review-backend claude` 等可用后端可添加只读 Agent 复核，回执绑定本次证据摘要。也可用 `--materials-dataset` 附上 13 的数据集分析，用 `--slurm-evidence` 附上本地 Slurm 记账副本。后者使用 `job_id` 和以 `observed_at` 排序的 `observations`，每次观测包含复制的 `records`。调度状态单独保存，论文结论由数值评价确定。
+
 ## 验证
 
 ~~~sh

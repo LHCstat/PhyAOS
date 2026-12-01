@@ -73,12 +73,43 @@ def main(argv: list[str] | None = None) -> int:
     discovery.add_argument("--seed", type=int, default=0)
     discovery.add_argument("--autoresearch-dir", type=Path,
                            help="create a committed seed and scorer-only datasets for optimize")
+    reproduce = commands.add_parser("reproduce", help="reproduce a research result and archive its evidence")
+    reproduce.add_argument("study", choices=("fhs-2005",))
+    reproduce.add_argument("--step-timeout", type=float, default=90)
+    reproduce.add_argument("--review-backend", choices=ADAPTERS)
+    reproduce.add_argument("--materials-dataset", type=Path)
+    reproduce.add_argument("--slurm-evidence", type=Path)
+    verify = commands.add_parser("verify-reproduction", help="verify a saved research evidence archive")
+    verify.add_argument("directory", type=Path)
     add_skill_commands(commands)
     add_memory_commands(commands)
 
     args = parser.parse_args(argv)
     runtime = Runtime(args.state_dir)
     try:
+        if args.command == "reproduce":
+            from .science_reproduction import reproduce
+
+            materials = (load_json(args.materials_dataset.read_text(encoding="utf-8-sig"), unique_keys=True)
+                         if args.materials_dataset else None)
+            scheduler = (load_json(args.slurm_evidence.read_text(encoding="utf-8-sig"), unique_keys=True)
+                         if args.slurm_evidence else None)
+            if args.materials_dataset and not isinstance(materials, dict):
+                raise ValueError("Materials dataset must be a JSON object")
+            if args.slurm_evidence and not isinstance(scheduler, dict):
+                raise ValueError("Slurm evidence must be a JSON object")
+            outcome = reproduce(args.study, args.state_dir, timeout_seconds=args.step_timeout,
+                                review_backend=args.review_backend, materials_dataset=materials,
+                                scheduler_payload=scheduler)
+            print(json.dumps(outcome, ensure_ascii=True, allow_nan=False))
+            if outcome["execution"] != "completed":
+                return EXIT_CODES[outcome["execution"]]
+            return 0 if outcome["qualification"] == "qualified" else 4
+        if args.command == "verify-reproduction":
+            from .science_reproduction import verify_reproduction
+
+            print(json.dumps(verify_reproduction(args.directory), ensure_ascii=True, allow_nan=False))
+            return 0
         if args.command == "discover":
             from .physics_autoresearch import export_autoresearch
 
