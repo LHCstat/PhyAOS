@@ -137,11 +137,17 @@ def git_commit_file(repo: Path, filename: str, source: bytes, label: str, *, par
 
 
 def find_on_path(executable: str) -> str | None:
+    extensions = os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if os.name == "nt" else ()
     for directory in os.get_exec_path():
         if os.path.isabs(directory):
-            candidate = shutil.which(os.path.join(directory, executable))
+            path = os.path.join(directory, executable)
+            candidate = shutil.which(path)
             if candidate:
                 return candidate
+            # Python 3.11 skips PATHEXT for paths with a directory component.
+            for extension in extensions:
+                if extension and (candidate := shutil.which(path + extension)):
+                    return candidate
     return None
 
 

@@ -102,9 +102,9 @@ def check_hubbard(incar, count, target, errors, missing, result):
 
 def interpret(species, incar, variant):
     parameters = []
-    for label, l, u, j in zip(species, incar["LDAUL"], incar["LDAUU"], incar["LDAUJ"]):
-        row = {"species": label, "l": l}
-        if l >= 0:
+    for label, orbital_index, u, j in zip(species, incar["LDAUL"], incar["LDAUU"], incar["LDAUJ"]):
+        row = {"species": label, "l": orbital_index}
+        if orbital_index >= 0:
             if variant == 2:
                 effective = float(u) - float(j)
                 if not isfinite(effective):

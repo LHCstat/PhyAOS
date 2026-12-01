@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from phyaos.backends import ADAPTERS, AgentReply
-from phyaos.runtime import Runtime, Task, execute, resolve_command
+from phyaos.runtime import Runtime, Task, execute, find_on_path, resolve_command
 
 
 def git(path, *args):
@@ -166,6 +166,17 @@ class RuntimeTests(unittest.TestCase):
         fake.chmod(0o755)
         with chdir(self.repo), patch("phyaos.runtime.os.get_exec_path", return_value=[str(self.path)]):
             self.assertIsNone(resolve_command("codex", []))
+
+    def test_windows_absolute_path_lookup_adds_pathext_on_python_311(self):
+        directory = str(self.path)
+        binary = os.path.join(directory, "fixture.EXE")
+        with (
+            patch("phyaos.runtime.os.name", "nt"),
+            patch("phyaos.runtime.os.get_exec_path", return_value=[".", directory]),
+            patch.dict(os.environ, {"PATHEXT": ".COM;.EXE;.CMD"}),
+            patch("phyaos.runtime.shutil.which", side_effect=lambda name: name if name == binary else None),
+        ):
+            self.assertEqual(find_on_path("fixture"), binary)
 
     def test_retry_checks_out_original_objects_even_with_a_git_replace_ref(self):
         with patch("phyaos.runtime.resolve_command", return_value=None):
