@@ -18,7 +18,7 @@
 | 任务 | 开发顺序和验收边界 | 当前状态 |
 | --- | --- | --- |
 | P0-01 | 单一版本来源、基本与完整安装、离线快启、架构、许可核查、Tag 和 Release 流程。独立复核干净 checkout 和构建归档 | `main` 已建立。开发版本 `0.2.0.dev0`，正式 Tag 和 Release 待里程碑 A 验证。仓库许可待所有者决定，默认分支待授权 |
-| P0-02 | 在 `round2/ci` 独立工作树开发。Windows 和 Linux × 3.11/3.12/3.13、较新 Python 试验、真实 Linux Docker、静态检查、覆盖率、独立安装。托管证据绑定提交 | 开发中。阶段四已有 Linux Docker 真实证据，第二轮 CI 待验证 |
+| P0-02 | 在 `round2/ci` 独立工作树开发。Windows 和 Linux × 3.11/3.12/3.13、较新 Python 试验、真实 Linux Docker、静态检查、覆盖率、独立安装。托管证据绑定提交 | 已整合，Windows 3.13 离线验证和独立复核通过。托管矩阵、Ruff 和本次真实 Docker 待验证 |
 | P0-03 | 在 `round2/data` 独立工作树开发本地适配。随后验证相容队列、结构等价和超胞留出、基线和描述符；分别记录离线和真实验收 | 可从授权连接器读取私有来源的仓库元数据，未提取原始文件。已核对结构和能量资料类型，元数据不足以确认计算相容、收敛或独立超胞覆盖。真实验收存在阻塞 |
 
 - 现有九个模块及其 CLI 作为兼容接口。编排器通过可注册执行器复用这些入口，持久状态需保存输入、证据、预算和恢复决策。编排器规划限在执行器与权限白名单内。复现和基准保持独立评价器。
@@ -30,6 +30,13 @@
 - `phyaos.__version__` 为 CLI 和 setuptools 元数据的单一版本来源。`[all]` 聚合常规 Skills、科研和工具依赖，带 Julia 初始化的 PySR 保持显式可选。`[dev]` 提供覆盖率及 Ruff。`referencing` 改为直接声明。 [PyPA 项目元数据与组合安装选项](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
 - Windows 3.13 已构建并在源码 checkout 外安装 `0.2.0.dev0` wheel，控制台、模块入口和包元数据版本一致，可导入内置 Slurm 检查器。源 checkout 的 FHS 示例通过独立数值评价。子 Agent 从 sdist 重建 wheel 后复跑 FHS 和含 Slurm 证据的归档校验，使用本机已安装的计算依赖。独立空环境能解析 `[all]`，实际下载 ASE 时网络超时，完整依赖安装留待托管 CI 验证。
 - 独立审查确认 Tag 发布步骤缺少显式远端推送、sdist 缺少 README 链接的文档、许可表缺少直接开发与构建依赖。已在 `docs/RELEASE.md` 和 `MANIFEST.in` 补齐。项目历史未见自身许可声明，详细上游许可来源见 [发布指南](docs/RELEASE.md)。
+- 修正后以隔离的 setuptools 84.2.1 从源码包构建 wheel，并验证 tar 归档含项目文档、示例、Schema 和 Skills。构建记录留在本地 `.phyaos/round2-pack-validation/`。打包与文档提交 `ea35c56`。
+
+#### P0-02 · 持续集成
+
+- `CI` 响应目标 `main` 的 Pull Request 和主线推送。常规矩阵覆盖 Windows 2022 和 Ubuntu 24.04 上的 Python 3.11–3.13。Python 3.14 作为独立的兼容性试验。静态作业用最早支持版本编译并运行 Ruff。打包作业用 sdist 构建 wheel，在仓库外的新虚拟环境安装并验证 FHS，上传对应制品和 SHA-256。
+- 离线测试必须与四项已知真实 Docker 跳过的 ID 和原因完全一致。Linux 容器作业要求四项实际 Docker 用例完成且测试零跳过。CI 不使用真实 Agent 账户。 [GitHub Actions 的 Python 构建和测试](https://docs.github.com/en/actions/use-cases-and-examples/building-and-testing/building-and-testing-python)
+- 独立 CI 分支 `round2/ci@96adba2` 整合为 `6623157`。在 Windows 3.13.0 复跑 164 项，160 项通过、4 项按预期跳过，合并子进程的分支覆盖率为 82.42%。独立子 Agent 复跑得到同样通过和跳过数，并确认仅装基础包时门禁准确拦截额外跳过。托管作业证据待回填。
 
 ## 第一轮 · 阶段与范围
 

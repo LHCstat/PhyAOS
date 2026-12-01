@@ -107,6 +107,11 @@ jobs:
         run: python -m build
       - name: Smoke test installed wheel outside the checkout
         run: python .github/ci/wheel_smoke.py dist
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: distributions-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
 
   docker:
     name: Linux Docker isolation

@@ -1,11 +1,13 @@
 """Install the built wheel in a clean environment and exercise its CLI."""
 
 import argparse
+from hashlib import file_digest
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 import venv
 
@@ -80,11 +82,24 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dist", type=Path, help="directory containing the newly built wheel")
     args = parser.parse_args()
-    wheels = sorted(args.dist.resolve().glob("phyaos-*.whl"))
-    if len(wheels) != 1:
-        parser.error("expected exactly one phyaos wheel in the build directory")
+    dist = args.dist.resolve()
+    wheels = sorted(dist.glob("phyaos-*.whl"))
+    sources = sorted(dist.glob("phyaos-*.tar.gz"))
+    if len(wheels) != 1 or len(sources) != 1:
+        parser.error("expected exactly one phyaos wheel and sdist in the build directory")
+    with tarfile.open(sources[0], "r:gz") as source:
+        packaged = {member.name.partition("/")[2] for member in source if member.isfile()}
+    required = {"README.md", "AGENTS.md", "CHANGELOG.md", "PROJECT_STATE.md", "docs/ARCHITECTURE.md",
+                "docs/RELEASE.md", "examples/smoke.md", "schemas/run-v1.schema.json", "skills/materials/README.md"}
+    if required - packaged:
+        raise ValueError(f"Source distribution omits {sorted(required - packaged)}")
     with TemporaryDirectory(prefix="phyaos-wheel-") as directory:
         smoke_test(wheels[0], Path(directory))
+    hashes = []
+    for path in (*sources, *wheels):
+        with path.open("rb") as artifact:
+            hashes.append(f"{file_digest(artifact, 'sha256').hexdigest()}  {path.name}\n")
+    (dist / "SHA256SUMS").write_text("".join(hashes), encoding="ascii", newline="\n")
 
 
 if __name__ == "__main__":
