@@ -1,7 +1,5 @@
 """Export a frozen symbolic model and grouped cases to the AutoResearch protocol."""
 
-import json
-import math
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory

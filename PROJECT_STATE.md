@@ -37,6 +37,7 @@
 - `CI` 响应目标 `main` 的 Pull Request 和主线推送。常规矩阵覆盖 Windows 2022 和 Ubuntu 24.04 上的 Python 3.11–3.13。Python 3.14 作为独立的兼容性试验。静态作业用最早支持版本编译并运行 Ruff。打包作业用 sdist 构建 wheel，在仓库外的新虚拟环境安装并验证 FHS，上传对应制品和 SHA-256。
 - 离线测试必须与四项已知真实 Docker 跳过的 ID 和原因完全一致。Linux 容器作业要求四项实际 Docker 用例完成且测试零跳过。CI 不使用真实 Agent 账户。 [GitHub Actions 的 Python 构建和测试](https://docs.github.com/en/actions/use-cases-and-examples/building-and-testing/building-and-testing-python)
 - 独立 CI 分支 `round2/ci@96adba2` 整合为 `6623157`。在 Windows 3.13.0 复跑 164 项，160 项通过、4 项按预期跳过，合并子进程的分支覆盖率为 82.42%。独立子 Agent 复跑得到同样通过和跳过数，并确认仅装基础包时门禁准确拦截额外跳过。托管作业证据待回填。
+- 第一次主线托管运行 `bd49318` 的 Linux 离线三版本、Linux Docker、Windows/Linux wheel 和 Ubuntu 3.14 试验均通过。Ruff 0.17.6 启用了未显式约定的风格规则并报出 130 条，其中 3 条是未使用导入。修复未用导入，并明确门禁为 Python 语法、常见代码错误及未定义/未使用名称的 `E4,E7,E9,F`。 [首轮运行](https://github.com/LHCstat/PhyAOS/actions/runs/46690706441) · [静态作业日志](https://github.com/LHCstat/PhyAOS/actions/runs/46690706441/job/142797008577)
 
 ## 第一轮 · 阶段与范围
 

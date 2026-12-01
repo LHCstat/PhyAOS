@@ -85,7 +85,7 @@ jobs:
       - name: Compile with the minimum Python version
         run: python -m compileall -q phyaos tests examples skills .github/ci
       - name: Check syntax, errors and undefined names with Ruff
-        run: python -m ruff check --target-version py311 phyaos tests examples skills .github/ci
+        run: python -m ruff check --select E4,E7,E9,F --target-version py311 phyaos tests examples skills .github/ci
 
   wheel:
     name: Build and install wheel / ${{ matrix.os }}
