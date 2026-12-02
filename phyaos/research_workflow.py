@@ -139,7 +139,27 @@ def memory_request_file(identifier):
     return Path("memory-approvals") / f"step-{identifier}.json"
 
 
-def prepare_memory_request(spec, project, state, run_dir):
+def archived_agent_memory_output(run_dir, step, attempt):
+    archived_sha256 = attempt["artifacts"].get("agent-result.json")
+    artifact = Path(attempt["directory"]) / "agent-result.json"
+    path = run_dir / artifact
+    message = f"Archived Agent output for memory source step {step!r} is missing or changed"
+    if (archived_sha256 is None or not path.is_relative_to(run_dir)
+            or path.resolve() != path or not path.is_file()):
+        raise ValueError(message)
+    try:
+        payload = path.read_bytes()
+        if sha256(payload).hexdigest() != archived_sha256:
+            raise ValueError("Archived bytes do not match their digest")
+        output = load_json(payload.decode("utf-8"), unique_keys=True)
+        if not isinstance(output, dict) or digest(output) != attempt["output_sha256"]:
+            raise ValueError("Archived output does not match the committed step output")
+    except (OSError, ValueError, RecursionError) as error:
+        raise ValueError(message) from error
+    return output, artifact, archived_sha256
+
+
+def prepare_memory_request(spec, specs, project, state, run_dir):
     identifier = spec["id"]
     run_id = run_dir.name
     candidates = spec["inputs"]["candidates"]
@@ -151,13 +171,9 @@ def prepare_memory_request(spec, project, state, run_dir):
         attempt = records[step]["attempts"][-1]
         origin = {"artifact": f"research/{run_id}/state.json", "step_id": step, "field": field,
                   "output_sha256": attempt["output_sha256"]}
-        archived_sha256 = attempt["artifacts"].get("agent-result.json")
-        if archived_sha256 is not None:
-            artifact = Path(attempt["directory"]) / "agent-result.json"
-            path = run_dir / artifact
-            if (not path.is_relative_to(run_dir) or path.resolve() != path
-                    or not path.is_file() or path_digest(path) != archived_sha256):
-                raise ValueError(f"Agent result for memory source step {step!r} is missing or changed")
+        if specs[step]["action"] == "agent-run":
+            archived_output, artifact, archived_sha256 = archived_agent_memory_output(run_dir, step, attempt)
+            candidates = archived_output[field]
             origin.update(artifact=f"research/{run_id}/{artifact.as_posix()}", artifact_sha256=archived_sha256)
     if isinstance(candidates, str):
         if len(candidates.encode("utf-8")) > MAX_PLAN_BYTES:
@@ -602,6 +618,8 @@ class ResearchWorkflow:
                 record = records.get(identifier)
                 if not record or record["status"] != "waiting_approval" or not reviewer.strip():
                     raise ValueError("Choose a step awaiting approval and provide a reviewer")
+                if specs[identifier]["action"] == "memory-capture":
+                    prepare_memory_request(specs[identifier], specs, plan["project"], state, run_dir)
                 record["approved_by"] = reviewer.strip()
                 record["approved_at"] = now()
                 record["status"] = "pending"
@@ -653,7 +671,7 @@ class ResearchWorkflow:
                                     record["status"] = "skipped"
                                     continue
                             if spec["action"] == "memory-capture":
-                                memory_request = prepare_memory_request(spec, plan["project"], state, run_dir)
+                                memory_request = prepare_memory_request(spec, specs, plan["project"], state, run_dir)
                                 inputs = memory_request
                             else:
                                 inputs = resolve_inputs(spec["inputs"], records)

@@ -103,7 +103,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 `memory-capture` 接受最多 64 条结构化候选。字段为 `kind`、`key`、`content` 和可选的带时区 `expires_at`。在现有文本清理后，键和正文分别限 160 和 3000 字符。输入可为 JSON 数组或仅包含该数组的 JSON 文本，例如直接使用上游 Agent 的 `response`。系统限制 JSON 文本和审批请求各不超过 1 MiB，拒绝重复 JSON 键、非法候选字段及不合法的文本，任一候选不合格时整批失败。候选不能提供项目、来源或核验状态。 [记忆类型与时效](MEMORY_SERVICE.md#结构化候选)
 
-下面的步骤可接在已有 `origin-agent` 动作之后。`response` 只需提供候选字段。
+下面的步骤可接在已有 `origin-agent` 动作之后。`response` 只需提供候选字段。对 Agent 来源，预览与审批都会核对实际归档字节及步骤输出摘要。归档缺失或两者不符时，审批与写入均被拒绝。
 
 ```json
 {

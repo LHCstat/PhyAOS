@@ -123,6 +123,44 @@ class ResearchMemoryCaptureTests(TestCase):
             self.workflow.run(plan, approve=("capture", "researcher"))
         self.assert_missing_candidate()
 
+    def test_capture_approval_requires_the_genuine_archived_agent_result(self):
+        agent = {"id": "origin-agent", "action": "agent-run", "approval": True,
+                 "inputs": {"prompt": "Provide structured screening observations.", "required": [], "backend": "codex"}}
+        capture = self.capture({"$step": "origin-agent", "field": "response"}, after=["origin-agent"])
+        permit = {"repo": str(self.root), "base_commit": "a" * 40, "backends": ["codex"],
+                  "max_invocations": 1, "include_memory": False, "allow_conditional": False}
+        for tamper in ("checkpoint-output", "remove-archive-binding"):
+            with self.subTest(tamper=tamper):
+                plan = self.plan(agent, capture, description=f"Verify structured memory source, {tamper}.")
+                with patch("phyaos.research_workflow.run_research_agent", return_value={
+                    "status": "succeeded", "response": json.dumps([self.candidate]), "backend": "codex",
+                }) as provider:
+                    self.workflow.run(plan, agent_permit=permit)
+                    waiting = self.workflow.run(plan, approve=("origin-agent", "researcher"), agent_permit=permit)
+                provider.assert_called_once()
+                path = self.preview(waiting)
+                preview = json.loads(path.read_text(encoding="utf-8"))
+                parent = waiting["steps"]["origin-agent"]
+                if tamper == "checkpoint-output":
+                    forged = {**self.candidate, "content": "A claim never emitted by the Agent."}
+                    parent["output"]["response"] = json.dumps([forged])
+                    parent["attempts"][-1]["output_sha256"] = digest(parent["output"])
+                    preview["candidates"] = [forged]
+                    preview["origin"]["output_sha256"] = digest(parent["output"])
+                else:
+                    parent["attempts"][-1]["artifacts"].pop("agent-result.json")
+                    preview["origin"].pop("artifact_sha256")
+                    preview["origin"]["artifact"] = f"research/{waiting['run_id']}/state.json"
+                waiting["steps"]["capture"]["memory_request_sha256"] = digest(preview)
+                checkpoint = Path(waiting["directory"]) / "state.json"
+                write_json(checkpoint, waiting)
+                write_json(path, preview)
+                with self.assertRaisesRegex(ValueError, "Archived Agent output"):
+                    self.workflow.run(plan, approve=("capture", "researcher"), agent_permit=permit)
+                stored = json.loads(checkpoint.read_text(encoding="utf-8"))
+                self.assertNotIn("approved_by", stored["steps"]["capture"])
+                self.assert_missing_candidate()
+
     def test_missing_checkpoint_request_digest_is_rejected(self):
         plan = self.plan(self.capture())
         waiting = self.workflow.run(plan)
