@@ -178,6 +178,36 @@ class ToolDiscoveryTests(unittest.TestCase):
                 resolve.assert_not_called()
                 execute.assert_not_called()
 
+    def test_inconsistent_persisted_approval_blocks_both_call_paths(self):
+        from phyaos.tool_discovery import discover_tools, invoke_discovered_tool
+
+        for field, message in (("holdout", "must pass every check"), ("reviewer", "reviewer")):
+            with self.subTest(field=field):
+                name = f"distance-{field}"
+                release, _ = self.publish(name, "Compute vacancy distance.")
+                allowed = [(name, 1)]
+                selected = discover_tools(self.factory.registry, "distance", 2, allowed=allowed)["selected"]
+                with closing(sqlite3.connect(self.factory.registry.database)) as connection, connection:
+                    if field == "holdout":
+                        report = release["evaluation"]
+                        holdout = next(check for check in report["checks"] if check["split"] == "holdout")
+                        holdout["passed"] = False
+                        connection.execute("UPDATE evaluations SET report=? WHERE id=?",
+                                           (json.dumps(report), release["evaluation_id"]))
+                    else:
+                        connection.execute("UPDATE releases SET reviewer=? WHERE name=? AND version=?",
+                                           ("", name, release["version"]))
+
+                runner = SimpleNamespace(image_id=IMAGE)
+                with (patch("phyaos.tool_factory.DockerRunner.resolve", return_value=runner) as resolve,
+                      patch("phyaos.tool_factory.run_program", return_value=(4, 0.01)) as execute):
+                    with self.assertRaisesRegex(ValueError, message):
+                        invoke_discovered_tool(self.factory, selected, 2, allowed=allowed)
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.factory.call(name, 2, version=1)
+                resolve.assert_not_called()
+                execute.assert_not_called()
+
     def test_rejects_changed_scope_input_and_release_identity_before_docker(self):
         from phyaos.tool_discovery import discover_tools, invoke_discovered_tool
 

@@ -119,16 +119,18 @@ def _validate_release_snapshot(release: dict, source: bytes) -> None:
             or report.get("status") != "qualified" or report.get("draft_id") != release["draft_id"]
             or report.get("evaluation_id") != release["evaluation_id"]):
         raise ValueError("Published tool approval does not match its evaluation")
+    _text(release["reviewer"], "Tool reviewer")
+    _validate_report(report, release)
 
     if not isinstance(source, bytes) or not source:
         raise ValueError("Published tool source must be nonempty bytes")
     source_digest = sha256(source).hexdigest()
-    if source_digest != release["source_sha256"] or source_digest != report.get("source_sha256"):
+    if source_digest != release["source_sha256"]:
         raise ValueError("Published tool source does not match the approved SHA-256")
 
     manifest = release["manifest"]
     contract_digest = sha256(_json(manifest).encode("utf-8")).hexdigest()
-    if contract_digest != release["contract_sha256"] or contract_digest != report.get("contract_sha256"):
+    if contract_digest != release["contract_sha256"]:
         raise ValueError("Published tool manifest does not match the approved SHA-256")
     if (not isinstance(manifest, dict) or manifest.get("name") != release["name"]
             or manifest.get("permissions") != [TOOL_PERMISSION]
@@ -138,13 +140,8 @@ def _validate_release_snapshot(release: dict, source: bytes) -> None:
     if sha256(schemas.encode("utf-8")).hexdigest() != release["schema_sha256"]:
         raise ValueError("Published tool manifest schemas do not match the approved SHA-256")
 
-    for field, pattern in (("image_id", IMAGE_ID), ("cases_sha256", SHA256)):
-        value = release[field]
-        if not isinstance(value, str) or not pattern.fullmatch(value):
-            raise ValueError(f"Published tool evaluation {field} must be an immutable SHA-256 digest")
 
-
-def _validate_report(report: dict, draft: sqlite3.Row) -> None:
+def _validate_report(report: dict, draft: sqlite3.Row | dict) -> None:
     status = report.get("status")
     if status not in ("qualified", "rejected"):
         raise ValueError("Evaluation status must be qualified or rejected")
