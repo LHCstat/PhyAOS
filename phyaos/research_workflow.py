@@ -156,8 +156,10 @@ def complete_attempt(future, attempt_dir, record, max_attempts):
         output = future.result()
     except (Exception, KeyboardInterrupt) as error:
         attempt["error"] = str(error) or type(error).__name__
+        timeout_errors = (TimeoutError, subprocess.TimeoutExpired)
+        timed_out = isinstance(error, timeout_errors) or isinstance(error.__cause__, timeout_errors)
         attempt["status"] = ("interrupted" if isinstance(error, KeyboardInterrupt) else
-                             "timed_out" if isinstance(error, subprocess.TimeoutExpired) else "failed")
+                             "timed_out" if timed_out else "failed")
         retry = attempt["status"] != "interrupted" and len(record["attempts"]) < max_attempts
         record["status"] = "pending" if retry else ("interrupted" if attempt["status"] == "interrupted" else "failed")
     else:

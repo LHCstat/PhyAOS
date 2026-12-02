@@ -1,4 +1,6 @@
+from json import loads
 from pathlib import Path
+from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -180,4 +182,13 @@ class ResearchWorkflowTests(unittest.TestCase):
         self.assertFalse(tool.call_args.kwargs["cancel"].is_set())
         self.assertGreater(tool.call_args.kwargs["timeout"], 0)
         self.assertIn("action-input.json", result["steps"]["tool"]["attempts"][0]["artifacts"])
-from json import loads
+
+    def test_attempt_marks_wrapped_tool_execution_timeout(self):
+        from phyaos.experiment_runner import ExperimentError
+
+        def time_out(*args, **kwargs):
+            raise ExperimentError("Tool timed out") from TimeoutExpired("tool", 1)
+
+        with patch("phyaos.research_workflow.run_action", side_effect=time_out):
+            result = self.workflow.run(plan(step("plain")))
+        self.assertEqual(result["steps"]["plain"]["attempts"][0]["status"], "timed_out")
