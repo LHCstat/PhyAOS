@@ -108,7 +108,8 @@ class PhyBenchTests(unittest.TestCase):
         self.assertEqual(candidate["planned_repeats"], 2)
         self.assertEqual(candidate["observed_repeats"], 1)
         self.assertEqual(candidate["outcomes"], {"failed": 1, "missing": 1})
-        self.assertEqual(candidate["completion_rate"], 0)
+        self.assertEqual(candidate["raw_completion_rate"], 0)
+        self.assertIsNone(candidate["budget_verified_completion_rate"])
         self.assertEqual(candidate["cost"], {"measured_repeats": 0, "unknown_repeats": 1, "known_total_usd": None})
         self.assertEqual(report["arms"]["native"]["cost"], {
             "measured_repeats": 1, "unknown_repeats": 1, "known_total_usd": 0.12,
@@ -117,7 +118,10 @@ class PhyBenchTests(unittest.TestCase):
         self.assertEqual(comparison["features_added"], ["memory"])
         self.assertEqual(comparison["paired_deltas"]["correctness"]["count"], 0)
         self.assertEqual(comparison["pairs"][0]["candidate"]["failure_reason"], "fixture failure")
-        self.assertEqual(comparison["pairs"][0]["regressions"], ["completion"])
+        self.assertEqual(comparison["pairs"][0]["raw_completion_delta"], -1)
+        self.assertEqual(comparison["raw_paired_completion_delta"]["count"], 1)
+        self.assertEqual(comparison["pairs_with_raw_completion_regressions"], 1)
+        self.assertEqual(comparison["paired_deltas"]["qualified_completion"]["count"], 0)
         self.assertEqual(comparison["pairs"][1]["candidate"]["status"], "missing")
 
     def test_paired_descriptive_deltas_include_harmful_results_and_known_zero_cost(self):
@@ -125,7 +129,7 @@ class PhyBenchTests(unittest.TestCase):
             fixture_result(self.frozen, "native", 4, correctness=1, cost=0, seconds=1),
             fixture_result(self.frozen, "native", 11, correctness=0, cost=0.1, seconds=4),
             fixture_result(self.frozen, "with-memory", 4, correctness=0.5, cost=0.05, seconds=2),
-            fixture_result(self.frozen, "with-memory", 11, correctness=0.5, cost=None, seconds=2),
+            fixture_result(self.frozen, "with-memory", 11, correctness=0.5, cost=0.1, seconds=2),
         ]
         report = compare_results(self.frozen, list(reversed(rows)))
         self.assertEqual(report, compare_results(self.frozen, rows))
@@ -133,8 +137,7 @@ class PhyBenchTests(unittest.TestCase):
         deltas = comparison["paired_deltas"]["correctness"]
         self.assertEqual((deltas["count"], deltas["mean"], deltas["min"], deltas["max"]), (2, 0, -0.5, 0.5))
         self.assertAlmostEqual(deltas["sample_stddev"], 2 ** -0.5)
-        self.assertEqual(comparison["paired_deltas"]["cost_usd"]["count"], 1)
-        self.assertIsNone(comparison["paired_deltas"]["cost_usd"]["sample_stddev"])
+        self.assertEqual(comparison["paired_deltas"]["cost_usd"]["count"], 2)
         self.assertEqual(comparison["pairs"][0]["regressions"], ["correctness", "elapsed_seconds", "cost_usd"])
 
     def test_discloses_but_does_not_score_an_over_budget_completion(self):
@@ -146,14 +149,33 @@ class PhyBenchTests(unittest.TestCase):
         pair = comparison["pairs"][0]
         self.assertEqual(pair["candidate"]["status"], "completed")
         self.assertEqual(pair["candidate"]["budget_violations"], ["elapsed_seconds", "cost_usd"])
-        self.assertEqual(pair["regressions"], ["completion", "elapsed_seconds", "cost_usd"])
+        self.assertEqual(pair["regressions"], ["qualified_completion", "elapsed_seconds", "cost_usd"])
         self.assertEqual(comparison["paired_deltas"]["correctness"]["count"], 0)
         self.assertEqual(report["arms"]["with-memory"]["cost"]["known_total_usd"], 0.6)
+        self.assertEqual(report["arms"]["with-memory"]["raw_completion_rate"], 0.5)
+        self.assertEqual(report["arms"]["with-memory"]["budget_verified_completion_rate"], 0)
 
     def test_unknown_budget_measurements_remain_visible_with_a_score(self):
-        report = compare_results(self.frozen, [fixture_result(self.frozen, "native", 4)])
+        unmeasured = fixture_result(self.frozen, "native", 4, seconds=None)
+        unmeasured["metrics"]["tokens"] = None
+        report = compare_results(self.frozen, [
+            unmeasured,
+            fixture_result(self.frozen, "with-memory", 4, correctness=0.5, cost=0),
+        ])
         arm = report["arms"]["native"]
-        pair = report["comparisons"]["with-memory"]["pairs"][0]
+        comparison = report["comparisons"]["with-memory"]
+        pair = comparison["pairs"][0]
+        self.assertEqual(arm["raw_completion_rate"], 0.5)
+        self.assertEqual(arm["raw_observed_completion_rate"], 1)
         self.assertEqual(arm["budget_unverified_repeats"], 1)
-        self.assertEqual(pair["baseline"]["budget_unmeasured"], ["cost_usd"])
+        self.assertEqual(arm["budget_unverified_completions"], 1)
+        self.assertEqual(arm["qualified_completions"], 0)
+        self.assertIsNone(arm["budget_verified_completion_rate"])
+        self.assertEqual(arm["metrics"]["correctness"]["count"], 0)
+        self.assertEqual(arm["budget_unverified_quality"]["correctness"]["mean"], 1.0)
+        self.assertEqual(pair["baseline"]["budget_unmeasured"], ["elapsed_seconds", "tokens", "cost_usd"])
         self.assertEqual(pair["baseline"]["metrics"]["correctness"], 1.0)
+        self.assertEqual(comparison["paired_deltas"]["qualified_completion"]["count"], 0)
+        self.assertEqual(comparison["paired_deltas"]["correctness"]["count"], 0)
+        self.assertEqual(comparison["paired_deltas"]["cost_usd"]["count"], 0)
+        self.assertEqual(pair["raw_completion_delta"], 0)

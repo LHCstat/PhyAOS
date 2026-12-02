@@ -189,8 +189,12 @@ def _result(row, frozen, expected):
                  "budget_violations": violations, "budget_unmeasured": unmeasured, "metrics": metrics}
 
 
+def _budget_verified(row):
+    return row["status"] != "missing" and not row["budget_unmeasured"]
+
+
 def _qualified(row):
-    return row["status"] == "completed" and not row["budget_violations"]
+    return row["status"] == "completed" and _budget_verified(row) and not row["budget_violations"]
 
 
 def _summary(values):
@@ -203,15 +207,25 @@ def _summary(values):
 
 def _arm_report(rows):
     observed = [row for row in rows if row["status"] != "missing"]
+    completed = [row for row in observed if row["status"] == "completed"]
+    verified = sum(_budget_verified(row) for row in observed)
     qualified = sum(_qualified(row) for row in observed)
+    unverified = [row for row in completed if not _budget_verified(row)]
     measured = [row["metrics"]["cost_usd"] for row in observed if row["metrics"]["cost_usd"] is not None]
     return {
         "planned_repeats": len(rows), "observed_repeats": len(observed),
         "outcomes": dict(Counter(row["status"] for row in rows)),
-        "qualified_completions": qualified, "completion_rate": qualified / len(rows),
-        "observed_completion_rate": qualified / len(observed) if observed else None,
+        "raw_completion_rate": len(completed) / len(rows),
+        "raw_observed_completion_rate": len(completed) / len(observed) if observed else None,
+        "budget_verified_repeats": verified, "qualified_completions": qualified,
+        "budget_verified_completion_rate": qualified / verified if verified else None,
         "over_budget_repeats": sum(bool(row["budget_violations"]) for row in observed),
-        "budget_unverified_repeats": sum(bool(row["budget_unmeasured"]) for row in observed),
+        "budget_unverified_repeats": len(observed) - verified,
+        "budget_unverified_completions": len(unverified),
+        "budget_unverified_quality": {
+            name: _summary([row["metrics"][name] for row in unverified if row["metrics"][name] is not None])
+            for name in QUALITY
+        },
         "cost": {"measured_repeats": len(measured), "unknown_repeats": len(observed) - len(measured),
                  "known_total_usd": math.fsum(measured) if measured else None},
         "metrics": {
@@ -224,8 +238,11 @@ def _arm_report(rows):
 
 def _pair(task, seed, baseline, candidate):
     deltas = {}
+    raw_delta = None
     if baseline["status"] != "missing" and candidate["status"] != "missing":
-        deltas["completion"] = int(_qualified(candidate)) - int(_qualified(baseline))
+        raw_delta = int(candidate["status"] == "completed") - int(baseline["status"] == "completed")
+        if _budget_verified(baseline) and _budget_verified(candidate):
+            deltas["qualified_completion"] = int(_qualified(candidate)) - int(_qualified(baseline))
         for name in (*QUALITY, *RESOURCES):
             if name in QUALITY and not (_qualified(baseline) and _qualified(candidate)):
                 continue
@@ -234,7 +251,7 @@ def _pair(task, seed, baseline, candidate):
                 deltas[name] = after - before
     return {
         "task": task["id"], "seed": seed, "category": task["category"], "baseline": baseline, "candidate": candidate,
-        "deltas": deltas,
+        "deltas": deltas, "raw_completion_delta": raw_delta,
         "regressions": [name for name, delta in deltas.items()
                         if (name in RESOURCES and delta > 0) or (name not in RESOURCES and delta < 0)],
     }
@@ -274,7 +291,10 @@ def compare_results(frozen: dict, results: list[dict]) -> dict:
             "features_added": sorted(set(features) - set(arms[baseline_id])),
             "features_removed": sorted(set(arms[baseline_id]) - set(features)),
             "paired_deltas": {name: _summary([pair["deltas"][name] for pair in pairs if name in pair["deltas"]])
-                              for name in ("completion", *METRICS)},
+                              for name in ("qualified_completion", *METRICS)},
+            "raw_paired_completion_delta": _summary([pair["raw_completion_delta"] for pair in pairs
+                                                     if pair["raw_completion_delta"] is not None]),
+            "pairs_with_raw_completion_regressions": sum(pair["raw_completion_delta"] == -1 for pair in pairs),
             "pairs_with_regressions": sum(bool(pair["regressions"]) for pair in pairs),
             "pairs": pairs,
         }
