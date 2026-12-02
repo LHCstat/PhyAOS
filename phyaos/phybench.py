@@ -20,6 +20,7 @@ STATUSES = ("completed", "failed", "timed_out", "interrupted", "blocked")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 BUDGET_METRICS = {"elapsed_seconds": "seconds", "tokens": "tokens", "cost_usd": "cost_usd"}
+_RUN_FIELDS = ("schema_version", "arm", "task", "category", "seed", "features", "controls", "input", "run_sha256")
 
 
 def _members(value, required, field, optional=()):
@@ -146,6 +147,68 @@ def freeze_manifest(manifest: dict) -> dict:
     }
 
 
+def _verified_manifest(frozen):
+    if not isinstance(frozen, dict) or "manifest" not in frozen:
+        raise ValueError("Frozen manifest does not match its digest bindings")
+    observed = freeze_manifest(frozen["manifest"])
+    if observed != frozen:
+        raise ValueError("Frozen manifest does not match its digest bindings")
+    return observed
+
+
+def _pinned_manifest(frozen, pin):
+    if not isinstance(pin, str) or not DIGEST.fullmatch(pin):
+        raise ValueError("Expected manifest pin must be a SHA-256 digest")
+    observed = _verified_manifest(frozen)
+    if observed["manifest_sha256"] != pin:
+        raise ValueError("Frozen manifest does not match the expected pin")
+    return observed
+
+
+def _run_digest(frozen, fields):
+    return _digest({"kind": "phybench-run-v1", "manifest_sha256": frozen["manifest_sha256"], "run": fields})
+
+
+def _run_envelope(frozen, arm, task, seed):
+    fields = {
+        "schema_version": 1, "arm": arm["id"], "task": task["id"], "category": task["category"], "seed": seed,
+        "features": list(arm["features"]), "controls": _controls(frozen["manifest"]["controls"]),
+        "input": _json_value(task["input"]),
+    }
+    return {**fields, "run_sha256": _run_digest(frozen, fields)}
+
+
+def plan_runs(frozen: dict, *, expected_manifest_sha256: str) -> list[dict]:
+    """Build one portable request for each frozen arm, task, and seed."""
+    verified = _pinned_manifest(frozen, expected_manifest_sha256)
+    manifest = verified["manifest"]
+    return [_run_envelope(verified, arm, task, seed) for arm in manifest["arms"]
+            for task in manifest["tasks"] for seed in task["seeds"]]
+
+
+def evaluation_request(frozen: dict, run: dict, *, expected_manifest_sha256: str) -> dict:
+    """Recover the frozen rubric and result bindings for an exact run request."""
+    verified = _pinned_manifest(frozen, expected_manifest_sha256)
+    _members(run, _RUN_FIELDS, "run request")
+    arm_id = _slug(run["arm"], "run arm")
+    task_id = _slug(run["task"], "run task")
+    seed = _seed(run["seed"], "run seed")
+    manifest = verified["manifest"]
+    arm = next((item for item in manifest["arms"] if item["id"] == arm_id), None)
+    task = next((item for item in manifest["tasks"] if item["id"] == task_id), None)
+    if arm is None or task is None or seed not in task["seeds"]:
+        raise ValueError(f"Unplanned run {(arm_id, task_id, seed)!r}")
+    expected = _run_envelope(verified, arm, task, seed)["run_sha256"]
+    fields = {key: _json_value(value) for key, value in run.items() if key != "run_sha256"}
+    if type(run["run_sha256"]) is not str or run["run_sha256"] != expected or _run_digest(verified, fields) != expected:
+        raise ValueError("Run request does not match its frozen binding")
+    return {
+        "schema_version": 1, "arm": arm_id, "task": task_id, "seed": seed, "run_sha256": expected,
+        "manifest_sha256": verified["manifest_sha256"], "controls_sha256": verified["controls_sha256"],
+        **verified["task_digests"][task_id], "rubric": _json_value(task["rubric"]),
+    }
+
+
 def _metrics(value, status):
     required = ("correctness", "reliability", "reproducibility") if status == "completed" else ()
     _members(value, required, "result metrics", METRICS)
@@ -259,8 +322,7 @@ def _pair(task, seed, baseline, candidate):
 
 def compare_results(frozen: dict, results: list[dict]) -> dict:
     """Compare supplied outputs for every planned task/seed, including missing pairs."""
-    if not isinstance(frozen, dict) or "manifest" not in frozen or frozen != freeze_manifest(frozen["manifest"]):
-        raise ValueError("Frozen manifest does not match its digest bindings")
+    frozen = _verified_manifest(frozen)
     if not isinstance(results, list):
         raise ValueError("Results must be a list")
 

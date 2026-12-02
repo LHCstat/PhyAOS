@@ -1,4 +1,5 @@
 from copy import deepcopy
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -6,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from phyaos.phybench import compare_results, freeze_manifest
+from phyaos.phybench import compare_results, evaluation_request, freeze_manifest, plan_runs
 
 
 def fixture_manifest():
@@ -52,6 +53,100 @@ def fixture_result(frozen, arm, seed, *, status="completed", correctness=1.0, co
             "elapsed_seconds": seconds, "tokens": 120, "cost_usd": cost, "human_interventions": 0,
         },
     }
+
+
+class PhyBenchDispatchTests(unittest.TestCase):
+    def setUp(self):
+        manifest = fixture_manifest()
+        manifest["tasks"].insert(0, {
+            "id": "orbital", "category": "condensed-matter", "seeds": [9],
+            "input": {"solver": {"iterations": 7}},
+            "rubric": {"targets": ["private-orbital-answer"]},
+        })
+        self.frozen = freeze_manifest(manifest)
+        self.pin = self.frozen["manifest_sha256"]
+
+    def plan(self):
+        return plan_runs(self.frozen, expected_manifest_sha256=self.pin)
+
+    def evaluate(self, run):
+        return evaluation_request(self.frozen, run, expected_manifest_sha256=self.pin)
+
+    def test_plan_is_portable_ordered_and_limited_to_one_candidate_run(self):
+        plan = self.plan()
+        self.assertEqual(plan, json.loads(json.dumps(plan)))
+        self.assertEqual(plan, self.plan())
+        self.assertEqual([(run["arm"], run["task"], run["seed"]) for run in plan], [
+            ("native", "eigenvalues", 4), ("native", "eigenvalues", 11), ("native", "orbital", 9),
+            ("with-memory", "eigenvalues", 4), ("with-memory", "eigenvalues", 11), ("with-memory", "orbital", 9),
+        ])
+        self.assertEqual(len({run["run_sha256"] for run in plan}), len(plan))
+        self.assertNotIn("private-orbital-answer", json.dumps(plan))
+        for run in plan:
+            self.assertEqual(run.keys(), {
+                "schema_version", "arm", "task", "category", "seed", "features", "controls", "input", "run_sha256",
+            })
+            self.assertEqual(run["controls"], self.frozen["manifest"]["controls"])
+        self.assertEqual(plan[2]["input"], {"solver": {"iterations": 7}})
+        self.assertEqual(plan[2]["features"], [])
+        self.assertEqual(plan[5]["features"], ["memory"])
+
+    def test_requests_are_deep_snapshots_and_evaluator_recovers_exact_binding(self):
+        runs = self.plan()
+        runs[0]["input"]["matrix"][0][1] = 7
+        runs[0]["controls"]["permissions"].append("unapproved")
+        self.assertEqual(runs[1]["input"]["matrix"][0][1], 1)
+        self.assertNotIn("unapproved", runs[1]["controls"]["permissions"])
+        self.assertEqual(self.plan()[0]["input"]["matrix"][0][1], 1)
+
+        request = self.evaluate(json.loads(json.dumps(runs[2])))
+        self.assertEqual(request["run_sha256"], runs[2]["run_sha256"])
+        expected = self.frozen["task_digests"]["orbital"]
+        self.assertEqual({key: request[key] for key in expected}, expected)
+        self.assertEqual(request["manifest_sha256"], self.pin)
+        self.assertEqual(request["controls_sha256"], self.frozen["controls_sha256"])
+        self.assertEqual(request["rubric"], {"targets": ["private-orbital-answer"]})
+        request["rubric"]["targets"].clear()
+        self.assertEqual(self.evaluate(runs[2])["rubric"], {"targets": ["private-orbital-answer"]})
+
+    def test_dispatch_and_evaluation_require_original_independent_manifest_pin(self):
+        run = self.plan()[0]
+        replacement = deepcopy(self.frozen["manifest"])
+        replacement["tasks"][0]["rubric"]["absolute_tolerance"] = 0.9
+        resealed = freeze_manifest(replacement)
+        for artifact, pin in ((self.frozen, None), (self.frozen, "0" * 64), (resealed, self.pin)):
+            with self.subTest(pin=pin), self.assertRaisesRegex(ValueError, "pin"):
+                plan_runs(artifact, expected_manifest_sha256=pin)
+            with self.subTest(pin=pin), self.assertRaisesRegex(ValueError, "pin"):
+                evaluation_request(artifact, run, expected_manifest_sha256=pin)
+        other_pin = resealed["manifest_sha256"]
+        other_runs = plan_runs(resealed, expected_manifest_sha256=other_pin)
+        self.assertNotEqual(other_runs[0]["run_sha256"], run["run_sha256"])
+        with self.assertRaises(ValueError):
+            evaluation_request(resealed, run, expected_manifest_sha256=other_pin)
+
+    def test_evaluation_rejects_tampered_identity_controls_features_and_input(self):
+        run = self.plan()[0]
+        attempts = (
+            {"schema_version": True}, {"seed": 11}, {"seed": 777}, {"seed": 4.0},
+            {"arm": "with-memory"}, {"task": "orbital"}, {"category": "data-analysis"},
+            {"features": ["memory"]}, {"controls": {**run["controls"], "model_version": "unpinned"}},
+            {"input": {"matrix": [[2, True], [1, 2]]}},
+            {"input": {"matrix": ((2, 1), (1, 2))}}, {"run_sha256": "0" * 64},
+            {"rubric": {"answer": "added"}},
+        )
+        for changes in attempts:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.evaluate({**run, **changes})
+
+    def test_rehashing_altered_request_does_not_authorize_it(self):
+        run = self.plan()[0]
+        del run["run_sha256"]
+        run["input"]["matrix"][0][0] = 99
+        commitment = {"kind": "phybench-run-v1", "manifest_sha256": self.pin, "run": run}
+        canonical = json.dumps(commitment, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+        with self.assertRaisesRegex(ValueError, "frozen binding"):
+            self.evaluate({**run, "run_sha256": sha256(canonical).hexdigest()})
 
 
 class PhyBenchTests(unittest.TestCase):

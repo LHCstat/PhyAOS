@@ -41,6 +41,24 @@ v1 清单可以用以下合成场景查看字段形状。
 
 `freeze_manifest` 对组、任务、权限、模块和种子排序，拒绝重复 ID 和种子。任务输入及评分规则中的数组保留顺序。此函数返回规范化的 `manifest`、`manifest_sha256`、`controls_sha256` 以及每项任务的 `task_digests`。摘要使用按键排序的 ASCII JSON 和 SHA-256。将冻结清单存档。评分器、版本和评分数据可由清单持有者按实验设计单独提供给评价端。
 
+## 派发与独立评分
+
+```python
+from phyaos.phybench import evaluation_request, plan_runs
+
+requests = plan_runs(frozen, expected_manifest_sha256=independently_saved_manifest_sha256)
+request = requests[0]
+scoring_request = evaluation_request(
+    frozen, request, expected_manifest_sha256=independently_saved_manifest_sha256,
+)
+```
+
+调度方先核对独立保存的清单摘要，再按组标识、任务标识、种子的顺序生成全部运行请求。每份请求是可以保存为 JSON 的独立快照，提供组和模块、任务及类别、种子、该任务输入、固定模型版本、权限、时间、Token 和美元额度。`run_sha256` 将请求的内容绑定到这次冻结。改动本地副本不会影响其它请求或冻结清单，改动后的请求无法通过原计划验证。
+
+可信调度方只将单次请求交给对应候选执行器，将冻结清单和评分规则保留给评估端。请求仅含候选输入与运行绑定，评分规则及其他组的输出分别存放。SHA-256 绑定不提供机密性或访问权限。调度方负责分发边界以及实际执行中的模型、权限和预算约束。
+
+评估端使用相同的独立清单摘要调用 `evaluation_request`。接口复验组、任务、种子、模块、控制、输入及完整运行绑定，返回该项任务的冻结 `rubric`、`run_sha256` 和结果所需的 `arm`、`task`、`seed`、`manifest_sha256`、`controls_sha256`、`input_sha256`、`rubric_sha256`。评估端核对相应运行证据、独立评分，再将这些结果绑定字段填入下一节的结果记录。运行绑定固定派发内容，系统对实际运行与证据的核验由执行器和评估端负责。
+
 ## 结果记录
 
 每条记录包含 `arm`、`task`、`seed`、`status`、`metrics`、`evidence_sha256`，以及和冻结清单一致的 `manifest_sha256`、`controls_sha256`、`input_sha256`、`rubric_sha256`。`evidence_sha256` 指向执行器或评分器保存的证据。比较函数核对摘要字段，外部证据由记录者随报告保存。出现不同的控制、评分规则、实验输入，或重复和未计划的结果时，报告生成会报错。
