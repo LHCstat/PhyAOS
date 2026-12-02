@@ -74,7 +74,8 @@ def seal_archive(directory, run_id):
     return digest
 
 
-def verify_reproduction(directory: Path):
+def verify_archive(directory: Path):
+    """Verify sealed file hashes without rerunning the scientific evaluator."""
     directory = directory.resolve(strict=True)
     manifest = load_artifact(directory / "manifest.json")
     if (not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int
@@ -98,6 +99,13 @@ def verify_reproduction(directory: Path):
             raise ValueError(f"Evidence path is outside the archive: {relative!r}")
         if not candidate.is_file() or file_digest(candidate) != expected:
             raise ValueError(f"Digest mismatch for {relative}")
+    return manifest
+
+
+def verify_reproduction(directory: Path):
+    directory = directory.resolve(strict=True)
+    manifest = verify_archive(directory)
+    run_id, files = manifest["run_id"], manifest["files"]
     outcome = load_artifact(directory / "outcome.json")
     if not isinstance(outcome, dict) or outcome.get("run_id") != run_id:
         raise ValueError("Outcome does not belong to this evidence archive")

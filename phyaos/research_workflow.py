@@ -1,6 +1,7 @@
 """Execute a frozen research dependency graph and keep its local evidence."""
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from collections import Counter
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
@@ -11,13 +12,17 @@ from threading import Event
 from time import time
 
 from . import __version__
+from .backend_capabilities import backend_candidates
 from .experiment_runner import load_json
+from .memory_service import MemoryService
 from .runtime import execute, git, now, write_json
+from .science_reproduction import verify_archive
 from .skill_evolution import publish_lock
 
 
 ACTIONS = {
     "assert-equal": {"actual", "expected"},
+    "backend-route": {"allowed", "required", "permission"},
     "reproduce": {"study"},
     "verify-reproduction": {"directory"},
     "discover": {"dataset"},
@@ -89,6 +94,14 @@ def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel):
             raise ValueError("The observed value differs from the frozen expectation")
         time_left(action, deadline)
         return {"passed": True}
+    if action == "backend-route":
+        allowed, required = inputs["allowed"], inputs["required"]
+        if not all(isinstance(values, list) and all(isinstance(item, str) for item in values)
+                   for values in (allowed, required)):
+            raise ValueError("Backend route allowlist and capabilities must be arrays of names")
+        candidates = backend_candidates(required, allowed=allowed, permission=inputs["permission"])
+        time_left(action, deadline)
+        return {"candidates": list(candidates)}
     if action == "reproduce":
         if inputs["study"] != "fhs-2005":
             raise ValueError("Unknown registered study")
@@ -143,18 +156,40 @@ def complete_attempt(future, attempt_dir, record, max_attempts):
             attempt["artifacts"][name] = path_digest(path)
 
 
-def check_resume_evidence(state, run_dir):
+def check_resume_evidence(state, run_dir, specs):
     frozen = load_json((run_dir / "plan.json").read_text(encoding="utf-8"), unique_keys=True)
     if digest(frozen) != state["plan_sha256"]:
         raise ValueError("Frozen plan does not match the workflow fingerprint")
+    memory = run_dir / "memory-context.json"
+    expected_context = state.get("memory_context_sha256")
+    if expected_context is None:
+        raise ValueError("Workflow checkpoint predates the project-memory evidence format")
+    if not memory.is_file() or not memory.resolve().is_relative_to(run_dir) or path_digest(memory) != expected_context:
+        raise ValueError("Recalled project context is missing or changed")
+    checked_archives = set()
     for identifier, row in state["steps"].items():
         for attempt in row["attempts"]:
             for name, expected in attempt.get("artifacts", {}).items():
                 path = run_dir / attempt["directory"] / name
                 if not path.resolve().is_relative_to(run_dir) or not path.is_file() or path_digest(path) != expected:
                     raise ValueError(f"Stored evidence for step {identifier!r} is missing or changed")
-        if row["status"] == "succeeded" and digest(row["output"]) != row["attempts"][-1]["output_sha256"]:
+        if row["status"] != "succeeded":
+            continue
+        output = row["output"]
+        if digest(output) != row["attempts"][-1]["output_sha256"]:
             raise ValueError(f"Stored output for step {identifier!r} has changed")
+        if specs[identifier]["action"] in {"reproduce", "verify-reproduction"}:
+            archive = Path(output["directory"]).resolve()
+            evidence_sha256 = output["evidence_sha256"]
+            archive_run_id = output["run_id"]
+            if not archive.is_relative_to(run_dir) or archive == run_dir:
+                raise ValueError("Reproduction evidence lies outside this workflow")
+            identity = (archive, evidence_sha256, archive_run_id)
+            if identity not in checked_archives:
+                manifest = verify_archive(archive)
+                if manifest["evidence_sha256"] != evidence_sha256 or manifest["run_id"] != archive_run_id:
+                    raise ValueError(f"Reproduction manifest for step {identifier!r} has changed")
+                checked_archives.add(identity)
 
 
 def expire_pending(state):
@@ -175,13 +210,14 @@ def render_report(state):
         links = [f"[{number}]({attempt['directory']}/inputs.json)" if "inputs.json" in attempt.get("artifacts", {})
                  else str(number) for number, attempt in enumerate(row["attempts"], 1)]
         lines.append(f"| `{identifier}` | {row['status']} | {', '.join(links)} |")
-    lines.extend(("", "[Frozen plan](plan.json) · [State and evidence](state.json)", ""))
+    lines.extend(("", "[Frozen plan](plan.json) · [State and evidence](state.json) · [Recalled project context](memory-context.json)", ""))
     return "\n".join(lines)
 
 
 class ResearchWorkflow:
     def __init__(self, state_dir: Path):
-        self.root = state_dir.resolve() / "research"
+        self.state_dir = state_dir.resolve()
+        self.root = self.state_dir / "research"
 
     def run(self, plan, *, approve=None, retry_interrupted=None):
         for step in plan["steps"]:
@@ -193,22 +229,27 @@ class ResearchWorkflow:
         run_dir = self.root / run_id
         run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         checkpoint = run_dir / "state.json"
+        specs = {step["id"]: step for step in plan["steps"]}
         with publish_lock(checkpoint):
             if checkpoint.exists():
                 state = load_json(checkpoint.read_text(encoding="utf-8"), unique_keys=True)
                 if state["engine_version"] != __version__ or state["plan_sha256"] != plan_sha256:
                     raise ValueError("Workflow state belongs to a different plan or installed PhyAOS version")
-                check_resume_evidence(state, run_dir)
+                check_resume_evidence(state, run_dir, specs)
             else:
                 write_json(run_dir / "plan.json", plan)
+                query = plan["description"].replace("\0", "")[:1024].strip() or None
+                memory = MemoryService(self.state_dir).context(plan["project"], query)
+                context = run_dir / "memory-context.json"
+                write_json(context, memory)
                 state = {"schema_version": 1, "run_id": run_id, "plan_sha256": plan_sha256, "engine_version": __version__,
                          "environment": evidence_environment(),
+                         "memory_context_sha256": path_digest(context),
                          "project": plan["project"], "directory": str(run_dir), "status": "pending",
                          "deadline_unix": None, "steps": {step["id"]: {"status": "pending", "attempts": []}
                                                         for step in plan["steps"]}}
                 write_json(checkpoint, state)
             records = state["steps"]
-            specs = {step["id"]: step for step in plan["steps"]}
             for record in records.values():
                 if record["status"] == "running":
                     record["status"] = record["attempts"][-1]["status"] = "interrupted"
@@ -229,6 +270,16 @@ class ResearchWorkflow:
                 record["status"] = "pending"
             write_json(checkpoint, state)
             self._drive(state, specs, plan, run_dir, checkpoint)
+            if state["status"] in {"succeeded", "failed"} and "memory_entries" not in state:
+                statuses = Counter(row["status"] for row in records.values())
+                summary = ", ".join(f"{number} {status}" for status, number in sorted(statuses.items()))
+                memory = MemoryService(self.state_dir).ingest_run(plan["project"], run_id, [{
+                    "kind": "task" if state["status"] == "succeeded" else "failure", "key": f"workflow-{run_id}",
+                    "content": f"Research workflow {run_id} finished as {state['status']}. Steps: {summary}.",
+                    "source": f"research/{run_id}/state.json",
+                }])
+                state["memory_entries"] = [entry["id"] for entry in memory["entries"]]
+                write_json(checkpoint, state)
             (run_dir / "report.md").write_text(render_report(state), encoding="utf-8", newline="\n")
             return state
 

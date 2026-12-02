@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from phyaos.research_workflow import ResearchWorkflow
+from phyaos.memory_service import MemoryService
 from phyaos.runtime import write_json
 
 
@@ -25,7 +26,8 @@ class ResearchWorkflowTests(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.workflow = ResearchWorkflow(Path(directory.name))
+        self.state_dir = Path(directory.name)
+        self.workflow = ResearchWorkflow(self.state_dir)
 
     def test_waits_for_approval_and_does_not_execute_completed_nodes_twice(self):
         task = plan(step("baseline"), step("release", after=("baseline",), approve=True,
@@ -112,3 +114,52 @@ class ResearchWorkflowTests(unittest.TestCase):
             result = self.workflow.run(task, approve=("release", "Lab reviewer"))
         self.assertEqual(result["status"], "failed")
         self.assertNotIn("approved_by", result["steps"]["release"])
+
+    def test_resume_rechecks_nested_scientific_archive_before_approval(self):
+        from phyaos.science_reproduction import REQUIRED_ARTIFACTS, seal_archive
+
+        reproduction = {**step("study"), "action": "reproduce", "inputs": {"study": "fhs-2005"}}
+        task = plan(reproduction, step("release", after=("study",), approve=True))
+
+        def synthetic_reproduction(action, inputs, attempt_dir, run_dir, deadline, cancel):
+            archive = attempt_dir / "archive"
+            archive.mkdir(parents=True)
+            for name in {*REQUIRED_ARTIFACTS, "prediction.json"}:
+                (archive / name).write_text("{}", encoding="utf-8")
+            run_id = "a" * 32
+            return {"directory": str(archive), "run_id": run_id, "evidence_sha256": seal_archive(archive, run_id)}
+
+        with patch("phyaos.research_workflow.run_action", side_effect=synthetic_reproduction):
+            paused = self.workflow.run(task)
+        prediction = Path(paused["steps"]["study"]["output"]["directory"]) / "prediction.json"
+        manifest_path = prediction.with_name("manifest.json")
+        manifest = loads(manifest_path.read_text(encoding="utf-8"))
+        write_json(manifest_path, {**manifest, "run_id": "b" * 32})
+        with self.assertRaisesRegex(ValueError, "manifest.*changed"):
+            self.workflow.run(task, approve=("release", "Lab reviewer"))
+        write_json(manifest_path, manifest)
+        prediction.write_text('{"fabricated":true}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Digest mismatch for prediction.json"):
+            self.workflow.run(task, approve=("release", "Lab reviewer"))
+
+    def test_recalls_project_memory_and_captures_workflow_result_once(self):
+        service = MemoryService(self.state_dir)
+        service.store.remember("sample", "process", "frozen", "Existing frozen lab procedure", "plan-a")
+        service.store.remember("other", "process", "frozen", "Different private procedure", "plan-b")
+        task = plan(step("baseline"))
+        result = self.workflow.run(task)
+        context = (Path(result["directory"]) / "memory-context.json").read_text(encoding="utf-8")
+        self.assertIn("Existing frozen lab procedure", context)
+        self.assertNotIn("Different private procedure", context)
+        self.assertEqual(self.workflow.run(task), result)
+        self.assertEqual(len(service.store.search("sample", kind="task")), 1)
+
+    def test_routes_by_capability_without_launching_agents(self):
+        route = {**step("choose"), "action": "backend-route", "inputs": {
+            "allowed": ["claude", "codex"], "required": ["read_only"], "permission": "read-only",
+        }}
+        with patch("phyaos.research_workflow.execute") as execute:
+            result = self.workflow.run(plan(route))
+        execute.assert_not_called()
+        self.assertEqual(result["steps"]["choose"]["output"]["candidates"], ["claude", "codex"])
+from json import loads
