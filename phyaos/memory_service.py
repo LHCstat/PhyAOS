@@ -23,6 +23,10 @@ def _bounded_text(value, name, maximum):
     text = nonempty(value, name)
     if len(text) > maximum:
         raise ValueError(f"{name} exceeds {maximum} characters")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"{name} must contain valid Unicode text") from error
     return text
 
 
@@ -56,6 +60,16 @@ def _candidate(payload, run_id):
     expiry = payload.get("expires_at")
     expires_at = _utc_timestamp(expiry, "expires_at") if expiry is not None else None
     return kind, key, content, f"run:{run_id}#{source}", expires_at
+
+
+def prepare_run_candidates(run_id, candidates):
+    """Validate a sourced batch before opening a memory write transaction."""
+    run_id = _bounded_text(run_id, "run ID", 200)
+    if any(mark in run_id for mark in "#\r\n"):
+        raise ValueError("run ID cannot contain a hash or newline")
+    if not isinstance(candidates, list) or len(candidates) > MAX_CANDIDATES:
+        raise ValueError(f"Run memory candidates must be an array of at most {MAX_CANDIDATES} items")
+    return run_id, [_candidate(item, run_id) for item in candidates]
 
 
 def _curated(row, as_of):
@@ -131,15 +145,10 @@ class MemoryService:
     def __init__(self, state_dir: Path):
         self.store = MemoryStore(state_dir)
 
-    def ingest_run(self, project: str, run_id: str, candidates: list[dict]) -> dict:
-        """Store an explicit batch atomically and preserve one observation per source."""
+    def ingest_run(self, project: str, run_id: str, candidates: list[dict], *, before_commit=None) -> dict:
+        """Store an explicit batch atomically and allow cancellation before committing."""
         project = nonempty(project, "Project")
-        run_id = _bounded_text(run_id, "run ID", 200)
-        if any(mark in run_id for mark in "#\r\n"):
-            raise ValueError("run ID cannot contain a hash or newline")
-        if not isinstance(candidates, list) or len(candidates) > MAX_CANDIDATES:
-            raise ValueError(f"Run memory candidates must be an array of at most {MAX_CANDIDATES} items")
-        prepared = [_candidate(item, run_id) for item in candidates]
+        run_id, prepared = prepare_run_candidates(run_id, candidates)
         stamp = _now()
         identifiers, recorded = [], 0
         with self.store.connection() as conn, conn:
@@ -152,6 +161,8 @@ class MemoryService:
                 recorded += int(new)
             entries = [_curated(entry_record(conn, conn.execute(CURATED_ENTRY + " WHERE e.id=?", (entry_id,)).fetchone()), stamp)
                        for entry_id in dict.fromkeys(identifiers)]
+            if before_commit is not None:
+                before_commit()
         return {"project": project, "run_id": run_id, "recorded": recorded,
                 "duplicates": len(prepared) - recorded, "entries": entries}
 

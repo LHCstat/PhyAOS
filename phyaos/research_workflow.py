@@ -19,10 +19,10 @@ from .backend_capabilities import backend_candidates
 from .backends import ADAPTERS
 from .experiment_runner import DockerRunner, load_json
 from .memory import nonempty
-from .memory_service import MemoryService
+from .memory_service import CANDIDATE_FIELDS, MAX_CANDIDATES, MemoryService, prepare_run_candidates
 from .research_agent import run_research_agent
 from .research_local_actions import LOCAL_ACTION_INPUTS, prepare_local_action
-from .research_plan import validate_execution_plan
+from .research_plan import MAX_PLAN_BYTES, validate_execution_plan
 from .runtime import Runtime, execute, git, now, write_json
 from .science_reproduction import verify_archive
 from .science_plugins import slurm_observations
@@ -41,12 +41,14 @@ ACTIONS = {
     "autoresearch-score": {"source", "scorer", "cases", "split", "image_id"},
     "tool-discover": {"task", "input", "allowed"},
     "tool-invoke": {"task", "input", "allowed", "selected"},
+    "memory-capture": {"candidates"},
     **LOCAL_ACTION_INPUTS,
 }
 ACTION_APPROVAL_ERRORS = MappingProxyType({
     "agent-run": "Agent step {step!r} requires explicit approval",
     "autoresearch-score": "Step {step!r} requires approval before evaluating candidate software",
     "tool-invoke": "Step {step!r} requires approval before invoking a discovered tool",
+    "memory-capture": "Step {step!r} requires approval before recording project memory",
 })
 FINISHED = {"succeeded", "skipped", "blocked", "failed", "interrupted"}
 AGENT_PERMIT_FIELDS = {"repo", "base_commit", "backends", "max_invocations", "include_memory", "allow_conditional"}
@@ -131,6 +133,81 @@ def normalize_agent_permit(permit):
 
 def agent_request_file(identifier):
     return Path("agent-approvals") / f"step-{identifier}.json"
+
+
+def memory_request_file(identifier):
+    return Path("memory-approvals") / f"step-{identifier}.json"
+
+
+def prepare_memory_request(spec, project, state, run_dir):
+    identifier = spec["id"]
+    run_id = run_dir.name
+    candidates = spec["inputs"]["candidates"]
+    origin = {"artifact": f"research/{run_id}/plan.json", "plan_sha256": state["plan_sha256"]}
+    records = state["steps"]
+    if isinstance(candidates, dict) and "$step" in candidates:
+        step, field = candidates["$step"], candidates["field"]
+        candidates = resolve_inputs(candidates, records)
+        attempt = records[step]["attempts"][-1]
+        origin = {"artifact": f"research/{run_id}/state.json", "step_id": step, "field": field,
+                  "output_sha256": attempt["output_sha256"]}
+        archived_sha256 = attempt["artifacts"].get("agent-result.json")
+        if archived_sha256 is not None:
+            artifact = Path(attempt["directory"]) / "agent-result.json"
+            path = run_dir / artifact
+            if (not path.is_relative_to(run_dir) or path.resolve() != path
+                    or not path.is_file() or path_digest(path) != archived_sha256):
+                raise ValueError(f"Agent result for memory source step {step!r} is missing or changed")
+            origin.update(artifact=f"research/{run_id}/{artifact.as_posix()}", artifact_sha256=archived_sha256)
+    if isinstance(candidates, str):
+        if len(candidates.encode("utf-8")) > MAX_PLAN_BYTES:
+            raise ValueError(f"Memory candidate JSON exceeds {MAX_PLAN_BYTES} bytes")
+        try:
+            candidates = load_json(candidates, unique_keys=True, preserve_decimal=True)
+        except RecursionError as error:
+            raise ValueError("Memory candidate JSON is nested too deeply") from error
+    if not isinstance(candidates, list) or len(candidates) > MAX_CANDIDATES:
+        raise ValueError(f"Memory candidates must be a JSON array of at most {MAX_CANDIDATES} items")
+    for candidate in candidates:
+        if not isinstance(candidate, dict) or candidate.keys() - (CANDIDATE_FIELDS - {"source"}):
+            raise ValueError("Memory candidates may only contain kind, key, content and expires_at fields")
+    relative = memory_request_file(identifier)
+    source = f"research/{run_id}/{relative.as_posix()}"
+    prepare_run_candidates(run_id, [{**item, "source": source} for item in candidates])
+    request = {"project": project, "run_id": run_id, "step_id": identifier,
+               "origin": origin, "source": source, "candidates": candidates}
+    if len(canonical(request)) > MAX_PLAN_BYTES:
+        raise ValueError(f"Memory approval request exceeds {MAX_PLAN_BYTES} bytes")
+    request_sha256 = digest(request)
+    record = records[identifier]
+    path = run_dir / relative
+    if path.resolve() != path:
+        raise ValueError("Memory approval request path must stay inside its workflow directory")
+    if "memory_request_sha256" in record:
+        if request_sha256 != record["memory_request_sha256"]:
+            raise ValueError("Memory candidates changed since the approval request was recorded")
+    else:
+        path.parent.mkdir(exist_ok=True)
+        write_json(path, request)
+        record["memory_request_sha256"] = request_sha256
+    return request
+
+
+def run_memory_capture(request, attempt_dir, state_dir, deadline, cancel):
+    attempt_dir.mkdir(parents=True)
+    write_json(attempt_dir / "inputs.json", request)
+
+    def check_active():
+        if cancel.is_set():
+            raise KeyboardInterrupt
+        time_left("memory-capture", deadline)
+
+    check_active()
+    candidates = [{**item, "source": request["source"]} for item in request["candidates"]]
+    result = MemoryService(state_dir).ingest_run(request["project"], request["run_id"], candidates,
+                                                 before_commit=check_active)
+    return {"entry_ids": [entry["id"] for entry in result["entries"]], "recorded": result["recorded"],
+            "duplicates": result["duplicates"], "request_sha256": digest(request)}
 
 
 def prepare_agent_request(inputs, permit, state, identifier, run_dir):
@@ -380,6 +457,18 @@ def check_resume_evidence(state, run_dir, specs):
             raise ValueError("Stored Agent reservation ledger is inconsistent")
     checked_archives = set()
     for identifier, row in state["steps"].items():
+        if (specs[identifier]["action"] == "memory-capture" and "memory_request_sha256" not in row
+                and (row["status"] == "waiting_approval" or "approved_by" in row)):
+            raise ValueError(f"Stored memory approval request for step {identifier!r} is missing")
+        if "memory_request_sha256" in row:
+            request = run_dir / memory_request_file(identifier)
+            try:
+                if (request.resolve() != request or not request.is_file()
+                        or digest(load_json(request.read_text(encoding="utf-8"), unique_keys=True))
+                        != row["memory_request_sha256"]):
+                    raise ValueError("Approval request does not match its digest")
+            except (OSError, ValueError, RecursionError) as error:
+                raise ValueError(f"Stored memory approval request for step {identifier!r} is missing or changed") from error
         if "agent_request_sha256" in row:
             request = run_dir / agent_request_file(identifier)
             if (not request.resolve().is_relative_to(run_dir) or not request.is_file()
@@ -429,6 +518,8 @@ def render_report(state):
         status = row["status"]
         if status == "waiting_approval" and "agent_request_sha256" in row:
             status = f"[waiting_approval]({agent_request_file(identifier).as_posix()})"
+        if status == "waiting_approval" and "memory_request_sha256" in row:
+            status = f"[waiting_approval]({memory_request_file(identifier).as_posix()})"
         lines.append(f"| `{identifier}` | {status} | {', '.join(links)} |")
     if "agent_permit" in state:
         lines.extend(("", f"Agent invocation reservations **{state['agent_reservations']}** / "
@@ -553,6 +644,7 @@ class ResearchWorkflow:
                             continue
                         changed = True
                         agent_request = None
+                        memory_request = None
                         try:
                             condition = spec.get("when")
                             if condition:
@@ -560,7 +652,11 @@ class ResearchWorkflow:
                                 if canonical(observed) != canonical(condition["equals"]):
                                     record["status"] = "skipped"
                                     continue
-                            inputs = resolve_inputs(spec["inputs"], records)
+                            if spec["action"] == "memory-capture":
+                                memory_request = prepare_memory_request(spec, plan["project"], state, run_dir)
+                                inputs = memory_request
+                            else:
+                                inputs = resolve_inputs(spec["inputs"], records)
                             if spec["action"] == "memory-recall" and inputs["project"] != plan["project"]:
                                 raise ValueError("Workflow memory recall is limited to its own project")
                             if spec["action"] == "agent-run":
@@ -597,7 +693,10 @@ class ResearchWorkflow:
                         record["status"] = "running"
                         write_json(checkpoint, state)
                         deadline = min(state["deadline_unix"], current + spec["timeout"])
-                        if agent_request is None:
+                        if memory_request is not None:
+                            job = pool.submit(run_memory_capture, memory_request, attempt_dir, self.state_dir,
+                                              deadline, cancel)
+                        elif agent_request is None:
                             job = pool.submit(run_action, spec["action"], inputs, attempt_dir, run_dir,
                                               deadline, cancel, self.state_dir)
                         else:

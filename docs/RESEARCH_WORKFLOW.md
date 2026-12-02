@@ -39,6 +39,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 | `backend-route` | `allowed` 后端列表、`required` 能力列表与 `permission`，输出候选顺序 |
 | `agent-run` | `prompt`、`required` 能力列表与 `backend`。`null` 选择符合许可的首个后端 |
 | `memory-recall` | 同一工作流的 `project`，以及字符串或 `null` 的 `query` |
+| `memory-capture` | `candidates`，内嵌候选数组或直接依赖的单一输出字段，需要步骤审批 |
 | `skill-capture` | `name` 与内联失败证据 `evidence`，保存至本次尝试 |
 | `runtime-show` | 本地共享状态中的 `run_id` |
 | `tool-call` | 已发布的工具 `name`、固定 `version` 和 JSON `input`，需要本地 Docker |
@@ -97,3 +98,23 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 `agent-run` 步骤须有 `approval: true`。首次运行和后续恢复需提供同一份许可，通过 `--agent-repo` 指定明确可对所选后端开放的本地仓库，通过 `--agent-commit` 指定完整提交 ID。每项 `--agent-backend` 按偏好顺序列出允许的后端，`--max-agent-invocations` 指定整个工作流的调用上限。查看报告链接的已解析审批请求后，使用 `--approve STEP REVIEWER`。允许有条件的适配器能力时使用 `--allow-conditional-agents`。仅在明确允许对外提供已归档项目上下文时加 `--include-agent-memory`。
 
 每次尝试在执行前持久化占用一个调用额度。`backend: null` 的审批请求列出符合条件的后端顺序。确认失败后的下一次尝试按该顺序选择，固定后端的步骤始终使用指定后端。输出不确定时保留额度，需确认原进程停止后才可显式重试。调用数由工作流限制，实际计费由提供商账户约束。状态目录包含解析后的提示、结果与证据，由操作者控制访问。
+
+## 审批并保存项目记忆
+
+`memory-capture` 接受最多 64 条结构化候选。字段为 `kind`、`key`、`content` 和可选的带时区 `expires_at`。在现有文本清理后，键和正文分别限 160 和 3000 字符。输入可为 JSON 数组或仅包含该数组的 JSON 文本，例如直接使用上游 Agent 的 `response`。系统限制 JSON 文本和审批请求各不超过 1 MiB，拒绝重复 JSON 键、非法候选字段及不合法的文本，任一候选不合格时整批失败。候选不能提供项目、来源或核验状态。 [记忆类型与时效](MEMORY_SERVICE.md#结构化候选)
+
+下面的步骤可接在已有 `origin-agent` 动作之后。`response` 只需提供候选字段。
+
+```json
+{
+  "id": "capture",
+  "action": "memory-capture",
+  "after": ["origin-agent"],
+  "approval": true,
+  "inputs": {"candidates": {"$step": "origin-agent", "field": "response"}}
+}
+```
+
+审批前从运行报告打开 `memory-approvals/step-capture.json`，检查解析后的全部候选及其来源，再用 `--approve capture REVIEWER` 继续。审批记录绑定冻结项目、运行、步骤和确定的输入来源。内嵌候选绑定计划摘要，上游候选绑定直接依赖输出的摘要，Agent 结果同时绑定本地归档摘要。恢复时复核该记录，重复尝试沿用同一记忆来源。捕获结果返回受影响条目 ID、各自的新建及重复条目数和审批请求摘要。
+
+这项审批允许将候选作为观察写入项目记忆。事实候选仍需另行核验。新记忆可通过后续工作流显式检索。每个已启动工作流继续使用初次冻结的记忆上下文，对外提供该上下文仍须单独授权。

@@ -44,6 +44,8 @@ python -m phyaos memory verify-fact study-a ENTRY_ID --reviewer researcher --sou
 
 Python 调用者可复用 `MemoryService(state_dir).context(project, query)` 取得带证据的 Markdown，也可用 `ingest_run(project, run_id, candidates)` 提交一批明确候选。服务自行处理事务和持久化。工作流可将上下文提供给经授权的后端。
 
+工作流内的 `memory-capture` 可以从已归档的步骤结果生成待审批的记忆候选。工作流从冻结项目及本地运行记录提供来源，并在批准后写入整批候选。 [审批并保存项目记忆](RESEARCH_WORKFLOW.md#审批并保存项目记忆)
+
 ## 本地 MCP
 
 可选 stdio 服务使用官方 MCP Python SDK v2。安装后，MCP 客户端可用下面的进程命令接入指定项目，并调用只读的 `memory_recall`。在客户端配置里使用 Python 可执行程序和状态目录的绝对路径。 [MCP Python SDK 的 stdio 客户端](https://py.sdk.modelcontextprotocol.io/client/transports/)
