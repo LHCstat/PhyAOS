@@ -244,6 +244,8 @@ class ResearchTaskTests(unittest.TestCase):
             "Reproduce FHS 2005 and upload the archive.",
             "复现 FHS 2005，然后训练模型。",
             "```text\nReproduce FHS 2005.\n```",
+            "    Reproduce FHS 2005.\n",
+            "\t复现并验证 FHS 2005。\n",
             "Reproduce FHS 2005.\nThis file merely describes an example.",
         ):
             with self.subTest(goal=goal), self.assertRaisesRegex(ValueError, "phyaos-plan"):

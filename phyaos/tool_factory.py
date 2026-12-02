@@ -121,17 +121,19 @@ class ToolFactory:
     def publish(self, draft_id, evaluation_id, reviewer, permission):
         return self.registry.publish(draft_id, evaluation_id, reviewer, permission)
 
-    def call(self, name, input, *, version=None, timeout=30):
+    def call(self, name, input, *, version=None, timeout=30, deadline=None, cancel=None, logs=None):
+        end = end_time(timeout)
+        remaining = partial(remaining_time, timeout, end if deadline is None else min(end, deadline))
         release, source = self.registry.get_tool(name, version)
         manifest = release["manifest"]
         validate_value(manifest["input_schema"], input, "Tool input")
-        remaining = partial(remaining_time, timeout, end_time(timeout))
         image_id = release["evaluation"]["image_id"]
         runner = DockerRunner.resolve(image_id, remaining)
         if runner.image_id != image_id:
             raise ExperimentError("The approved evaluation image is unavailable")
-        logs = self.directory / "calls" / uuid4().hex
-        output, elapsed = run_program(source, TOOL_FILE, input, logs, remaining, Event(), runner,
+        if logs is None:
+            logs = self.directory / "calls" / uuid4().hex
+        output, elapsed = run_program(source, TOOL_FILE, input, logs, remaining, cancel if cancel is not None else Event(), runner,
                                       unique_keys=True)
         validate_value(manifest["output_schema"], output, "Tool output")
         return {"status": "completed", "name": name, "version": release["version"],

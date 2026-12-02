@@ -9,12 +9,13 @@ import platform
 import subprocess
 import sys
 from threading import Event
-from time import time
+from time import monotonic, time
 
 from . import __version__
 from .backend_capabilities import backend_candidates
 from .experiment_runner import load_json
 from .memory_service import MemoryService
+from .research_local_actions import LOCAL_ACTION_INPUTS, prepare_local_action
 from .runtime import execute, git, now, write_json
 from .science_reproduction import verify_archive
 from .skill_evolution import publish_lock
@@ -27,6 +28,7 @@ ACTIONS = {
     "verify-reproduction": {"directory"},
     "discover": {"dataset"},
     "arena": {"specification"},
+    **LOCAL_ACTION_INPUTS,
 }
 FINISHED = {"succeeded", "skipped", "blocked", "failed", "interrupted"}
 
@@ -83,7 +85,7 @@ def time_left(action, deadline):
     return remaining
 
 
-def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel):
+def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel, state_dir):
     attempt_dir.mkdir(parents=True)
     write_json(attempt_dir / "inputs.json", inputs)
     time_left(action, deadline)
@@ -102,10 +104,24 @@ def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel):
         candidates = backend_candidates(required, allowed=allowed, permission=inputs["permission"])
         time_left(action, deadline)
         return {"candidates": list(candidates)}
-    if action == "reproduce":
+    module_state = attempt_dir / "module"
+    if action in LOCAL_ACTION_INPUTS:
+        module_state, arguments = prepare_local_action(action, inputs, attempt_dir, state_dir)
+        if action == "tool-call":
+            from .tool_factory import ToolFactory
+
+            # Keep Docker cleanup in the workflow process even during cancellation.
+            remaining = time_left(action, deadline)
+            result = ToolFactory(module_state).call(inputs["name"], inputs["input"], version=inputs["version"],
+                                                    timeout=remaining, deadline=monotonic() + remaining,
+                                                    cancel=cancel, logs=attempt_dir / "tool")
+            time_left(action, deadline)
+            return result
+    elif action == "reproduce":
         if inputs["study"] != "fhs-2005":
             raise ValueError("Unknown registered study")
         argument = inputs["study"]
+        arguments = [action, argument]
     elif action == "verify-reproduction":
         directory = inputs["directory"]
         if not isinstance(directory, str) or not Path(directory).is_absolute():
@@ -113,15 +129,15 @@ def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel):
         artifact = Path(directory).resolve(strict=True)
         if not artifact.is_relative_to(run_dir) or artifact == run_dir:
             raise ValueError("Reproduction archive lies outside this workflow")
-        argument = str(artifact)
+        arguments = [action, str(artifact)]
     else:
         payload = next(iter(inputs.values()))
         if not isinstance(payload, dict):
             raise ValueError(f"{action} requires an inline JSON object or an upstream object")
         source = attempt_dir / "action-input.json"
         write_json(source, payload)
-        argument = str(source)
-    command = [sys.executable, "-m", "phyaos", "--state-dir", str(attempt_dir / "module"), action, argument]
+        arguments = [action, str(source)]
+    command = [sys.executable, "-m", "phyaos", "--state-dir", str(module_state), *arguments]
     code = execute(command, "", Path.cwd(), attempt_dir, time_left(action, deadline),
                    cancel=cancel, output_limit=5 * 1024 * 1024)
     time_left(action, deadline)
@@ -150,7 +166,8 @@ def complete_attempt(future, attempt_dir, record, max_attempts):
         record["status"] = attempt["status"] = "succeeded"
     attempt["ended_at"] = now()
     attempt["artifacts"] = {}
-    for name in ("inputs.json", "action-input.json", "stdout.log", "stderr.log"):
+    for name in ("inputs.json", "action-input.json", "action-input.txt", "stdout.log", "stderr.log",
+                 "tool/stdout.log", "tool/stderr.log"):
         path = attempt_dir / name
         if path.is_file():
             attempt["artifacts"][name] = path_digest(path)
@@ -313,6 +330,8 @@ class ResearchWorkflow:
                                     record["status"] = "skipped"
                                     continue
                             inputs = resolve_inputs(spec["inputs"], records)
+                            if spec["action"] == "memory-recall" and inputs["project"] != plan["project"]:
+                                raise ValueError("Workflow memory recall is limited to its own project")
                         except ValueError as error:
                             record.update(status="failed", error=str(error))
                             continue
@@ -332,7 +351,7 @@ class ResearchWorkflow:
                         write_json(checkpoint, state)
                         attempt_dir = run_dir / relative
                         job = pool.submit(run_action, spec["action"], inputs, attempt_dir, run_dir,
-                                          min(state["deadline_unix"], current + spec["timeout"]), cancel)
+                                          min(state["deadline_unix"], current + spec["timeout"]), cancel, self.state_dir)
                         active[job] = identifier, attempt_dir
                     if not active:
                         if changed:

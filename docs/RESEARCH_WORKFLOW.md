@@ -34,7 +34,14 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 | `discover` | `dataset`，内嵌或由依赖提供的物理发现数据对象 |
 | `arena` | `specification`，内嵌或由依赖提供的假设竞争对象 |
 | `assert-equal` | `actual` 与 `expected`，可为 JSON 值 |
+| `backend-route` | `allowed` 后端列表、`required` 能力列表与 `permission`，输出候选顺序 |
+| `memory-recall` | 同一工作流的 `project`，以及字符串或 `null` 的 `query` |
+| `skill-capture` | `name` 与内联失败证据 `evidence`，保存至本次尝试 |
+| `runtime-show` | 本地共享状态中的 `run_id` |
+| `tool-call` | 已发布的工具 `name`、固定 `version` 和 JSON `input`，需要本地 Docker |
 
-每步可设 `timeout`、`attempts` 和 `approval`。总墙钟从第一次执行开始，包含后续等待审批的时间，单步受到剩余总时间约束。当前动作均可离线执行。工作流以每次尝试的专用目录调用原 CLI，记录输入、标准输出、错误与哈希。
+每步可设 `timeout`、`attempts` 和 `approval`。总墙钟从第一次执行开始，包含后续等待审批的时间，单步受到剩余总时间约束。工作流复用现有 CLI 和 Tool Factory 接口，在各次尝试记录输入、标准输出、错误与哈希。后端路由只计算候选，当前动作无需模型账户。
 
 仓库的 `.phyaos/runs/research` 默认保存计划、状态、Markdown 报告和执行产物。控制进程中途退出时，未持久化结果的步骤标为中断。确认原尝试已停止后，可用 `--retry-interrupted STEP` 使用剩余尝试次数。失败、跳过或中断的前置步骤会限制依赖步骤执行。保留各次尝试便于检查失败及恢复原因。
+
+新任务从同一项目检索有来源的记忆，并保存检索快照。工作流完成后会把步骤结果摘要登记到项目记忆。审批和恢复会先核对计划、尝试文件与复现归档。 [共享记忆服务](MEMORY_SERVICE.md) · [后端能力](BACKEND_CAPABILITIES.md)

@@ -121,7 +121,7 @@ class ResearchWorkflowTests(unittest.TestCase):
         reproduction = {**step("study"), "action": "reproduce", "inputs": {"study": "fhs-2005"}}
         task = plan(reproduction, step("release", after=("study",), approve=True))
 
-        def synthetic_reproduction(action, inputs, attempt_dir, run_dir, deadline, cancel):
+        def synthetic_reproduction(action, inputs, attempt_dir, run_dir, deadline, cancel, state_dir):
             archive = attempt_dir / "archive"
             archive.mkdir(parents=True)
             for name in {*REQUIRED_ARTIFACTS, "prediction.json"}:
@@ -162,4 +162,22 @@ class ResearchWorkflowTests(unittest.TestCase):
             result = self.workflow.run(plan(route))
         execute.assert_not_called()
         self.assertEqual(result["steps"]["choose"]["output"]["candidates"], ["claude", "codex"])
+
+    def test_rejects_cross_project_memory_before_starting_a_worker(self):
+        recall = {**step("recall"), "action": "memory-recall", "inputs": {"project": "other", "query": None}}
+        with patch("phyaos.research_workflow.run_action") as worker:
+            result = self.workflow.run(plan(recall))
+        worker.assert_not_called()
+        self.assertIn("own project", result["steps"]["recall"]["error"])
+
+    def test_tool_uses_an_in_process_cancellable_call_and_seals_its_input(self):
+        call = {**step("tool"), "action": "tool-call", "inputs": {"name": "fixture-tool", "version": 2, "input": {}}}
+        with (patch("phyaos.research_workflow.execute") as execute,
+              patch("phyaos.tool_factory.ToolFactory.call", return_value={"status": "completed"}) as tool):
+            result = self.workflow.run(plan(call))
+        execute.assert_not_called()
+        self.assertEqual(tool.call_args.kwargs["version"], 2)
+        self.assertFalse(tool.call_args.kwargs["cancel"].is_set())
+        self.assertGreater(tool.call_args.kwargs["timeout"], 0)
+        self.assertIn("action-input.json", result["steps"]["tool"]["attempts"][0]["artifacts"])
 from json import loads

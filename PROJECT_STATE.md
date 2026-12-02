@@ -50,10 +50,12 @@
 - 按任务指定的私有来源在本机只读核对锁定快照。结构、弛豫结构、输入和能量表可解析，OSZICAR 中发现非最终 SCF 步的超大指数值。修正后所有检测到的 OSZICAR 均提取到有限的最终 SCF 差值。原始文件和盘点证据保存在本地忽略目录，未向公开仓库提交。还缺足以确认整批计算设置、负 EDIFFG 对应最终力、统一能量参照及母相占位等价关系的资料。未用该批数据训练模型，也没有真实 La₃Ni₂O₇ 独立留出成绩。
 - 独立复测通过 14 项材料导入、27 项物理发现与模型、3 项材料技能及仓库外安装的 Wannier 检查器。复测发现截断的 OSZICAR 离子步可能被误忽略，已补前缀检查和两个合成反例，子 Agent 独立复跑通过。
 
-### 里程碑 B · 进行中的独立工作
+### 里程碑 B · 首批集成
 
-- P1-04 先冻结 Markdown/JSON DAG 契约和离线算子，通过独立记录证明等待审批、重试、超时、并发和恢复。`round2/research-plan` 负责计划校验，`round2/research-workflow` 负责持久执行。随后接入后端路由、跨步骤记忆和剩余模块，再验证自然语言规划及动态任务迭代。
-- P1-05 在 `round2/memory-service` 复用原 SQLite MemoryStore，实现有来源的记忆筛选、冲突和可信状态，以及项目受限的接入。P1-06 在 `round2/backend-capabilities` 区分适配器能力、模拟结果和历史实测，供编排器有限路由。当前工作不调用真实模型账户。 [SQLite 事务](https://www.sqlite.org/lang_transaction.html) · [Python DAG 工具](https://docs.python.org/3/library/graphlib.html) · [MCP 规范](https://modelcontextprotocol.io/specification/latest)
+- P1-04 的计划校验和离线调度整合为 `59e35fd`、`01a7b92`。`f8785a0` 加入 FHS 2005 中英文单行规划。独立验收验证并行、失败重试、中断恢复、总时限、审批、真实离线 FHS 数值计算与归档独立评价。已修复步骤目录冲突、跨期限审批、归档文件篡改与单独替换运行 ID。显式计划可复用本地记忆、现有 Runtime 记录、Skill 证据和已发布工具。任意目标规划、动态迭代与有预算的 Agent 实际执行仍待集成。 [工作流文档](docs/RESEARCH_WORKFLOW.md) · [Python DAG 工具](https://docs.python.org/3/library/graphlib.html)
+- P1-05 的共享记忆整合为 `eea1442`、`2f4ae10` 和 `e634d55`。工作流自动保存相关项目上下文和带运行来源的结果摘要。独立验收验证 SQLite v1 迁移、项目隔离、失败事务回滚、到期边界、未核实事实与 Windows MCP SDK 2.3.0 实际 stdio。三种真实 Agent 的连续协作仍待取得运行授权与证据。 [共享记忆文档](docs/MEMORY_SERVICE.md) · [SQLite 事务](https://www.sqlite.org/lang_transaction.html) · [MCP 规范](https://modelcontextprotocol.io/specification/latest)
+- P1-06 的能力登记与离线诊断整合为 `d580f7c`、`01b1353` 和 `0b33f72`。路由复用有序候选与能力过滤，独立审查验证离线诊断零后端启动和布尔授权边界。三个 CLI 的历史只读成功记录与本次离线证据分开标注。新的真实账户端到端矩阵待获授权运行。 [后端能力文档](docs/BACKEND_CAPABILITIES.md)
+- 当前源码版本 `0.3.0.dev0`。集成专项在 Windows 执行 33 项工作流测试与 4 项工具工厂测试，全部通过。已发布版本仍可从 `v0.2.0` 安装。
 
 ## 第一轮 · 阶段与范围
 

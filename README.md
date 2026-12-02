@@ -4,6 +4,8 @@ PhyAOS 是面向计算物理的模型无关 Agent 框架，提供隔离执行、
 
 ## 快速开始
 
+科研工作流、共享记忆和后端能力诊断见 [Research Workflow](docs/RESEARCH_WORKFLOW.md) · [Memory Service](docs/MEMORY_SERVICE.md) · [Backend Capabilities](docs/BACKEND_CAPABILITIES.md)。
+
 从统一开发分支克隆项目，使用 Python 3.11、3.12 或 3.13 和 Git。以下命令适用于 Linux shell 和 Windows PowerShell。Windows 可将 `.venv` 的 Python 路径替换为 `.venv/Scripts/python.exe`。
 
 ~~~sh

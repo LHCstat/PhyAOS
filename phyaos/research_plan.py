@@ -227,7 +227,8 @@ def parse_task(markdown: str) -> dict:
     description, payload = _split_document(markdown)
     if payload is not None:
         return _validated_plan(description, _load_plan(payload))
-    if not _FHS_GOAL.fullmatch(description):
+    first_line = next((line.expandtabs(4) for line in markdown.splitlines() if line.strip()), "")
+    if first_line.startswith("    ") or not _FHS_GOAL.fullmatch(description):
         raise ValueError("Unsupported natural-language goal. Provide one fenced phyaos-plan JSON block.")
     return _validated_plan(description, {
         "schema_version": 1,
