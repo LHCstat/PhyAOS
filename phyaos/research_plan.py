@@ -190,14 +190,15 @@ def _steps(value):
     return steps
 
 
-def _load_plan(payload: str) -> dict:
+def load_plan_json(payload: str, *, wrapped: bool = False):
+    """Decode precise JSON, allowing one enclosing level for saved adoptions."""
     try:
         data = load_json(payload, unique_keys=True, preserve_decimal=True)
     except RecursionError as error:
         raise ValueError(f"Research plan JSON exceeds the {_MAX_DEPTH}-level nesting limit") from error
     except ValueError as error:
         raise ValueError(f"Invalid phyaos-plan JSON: {error}") from error
-    return _normalize_json(data)
+    return _normalize_json(data, -int(wrapped))
 
 
 def validate_plan_controls(project, max_seconds, parallelism) -> dict:
@@ -236,14 +237,14 @@ def parse_plan(markdown: str) -> dict:
     description, payload = _split_document(markdown)
     if payload is None:
         raise ValueError("Provide exactly one fenced phyaos-plan JSON block")
-    return _validated_plan(description, _load_plan(payload))
+    return _validated_plan(description, load_plan_json(payload))
 
 
 def parse_task(markdown: str) -> dict:
     """Prefer the explicit plan, or freeze a recognized one-line FHS 2005 goal."""
     description, payload = _split_document(markdown)
     if payload is not None:
-        return _validated_plan(description, _load_plan(payload))
+        return _validated_plan(description, load_plan_json(payload))
     first_line = next((line.expandtabs(4) for line in markdown.splitlines() if line.strip()), "")
     if first_line.startswith("    ") or not _FHS_GOAL.fullmatch(description):
         raise ValueError("Unsupported natural-language goal. Provide one fenced phyaos-plan JSON block.")

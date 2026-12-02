@@ -29,11 +29,14 @@ class ResearchPlanningCLITests(TestCase):
             request_path = directory / "request.json"
             request_path.write_text(json.dumps(request), encoding="utf-8")
             proposal = directory / "proposal.json"
-            proposal.write_text("[" * 3000 + "0" + "]" * 3000, encoding="utf-8")
+            proposal.write_text("[" * 40 + "0" + "]" * 40, encoding="utf-8")
             error = cli("research-plan", "adopt", request_path, proposal, "--sha256", pin, expected=2)
-            self.assertIn("nested too deeply", error)
+            self.assertIn("32-level nesting limit", error)
+            value = 4
+            for _ in range(28):
+                value = [value]
             proposal.write_text(json.dumps({"schema_version": 1, "request_sha256": pin, "steps": [
-                {"id": "check", "action": "assert-equal", "inputs": {"actual": 4, "expected": 4}},
+                {"id": "check", "action": "assert-equal", "inputs": {"actual": value, "expected": value}},
             ]}), encoding="utf-8")
             adoption = cli("research-plan", "adopt", request_path, proposal, "--sha256", pin)
             self.assertFalse(state.exists())

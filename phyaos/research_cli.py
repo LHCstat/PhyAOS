@@ -2,8 +2,7 @@
 
 from pathlib import Path
 
-from .experiment_runner import load_json
-from .research_plan import MAX_PLAN_BYTES, parse_task
+from .research_plan import MAX_PLAN_BYTES, load_plan_json, parse_task
 from .research_workflow import ResearchWorkflow
 
 
@@ -63,21 +62,14 @@ def _read_document(path):
     return content.decode("utf-8-sig")
 
 
-def _planning_json(source):
-    try:
-        return load_json(source, unique_keys=True, preserve_decimal=True)
-    except RecursionError as error:
-        raise ValueError("Planning JSON is nested too deeply") from error
-
-
 def run_planning_command(args):
     from .research_planning import adopt_planning_proposal, prepare_planning_request
 
     if args.planning_action == "prepare":
         return prepare_planning_request(_read_document(args.goal), args.project, allowed_actions=args.action,
-                                        max_seconds=_planning_json(args.max_seconds), parallelism=args.parallelism)
-    return adopt_planning_proposal(_planning_json(_read_document(args.request)),
-                                   _planning_json(_read_document(args.proposal)),
+                                        max_seconds=load_plan_json(args.max_seconds), parallelism=args.parallelism)
+    return adopt_planning_proposal(load_plan_json(_read_document(args.request)),
+                                   load_plan_json(_read_document(args.proposal)),
                                    expected_request_sha256=args.sha256)
 
 
@@ -88,6 +80,7 @@ def run_research_command(args):
     else:
         from .research_planning import validate_adopted_plan
 
-        plan = validate_adopted_plan(_planning_json(_read_document(args.task)), expected_plan_sha256=pin)
+        adoption = load_plan_json(_read_document(args.task), wrapped=True)
+        plan = validate_adopted_plan(adoption, expected_plan_sha256=pin)
     return ResearchWorkflow(args.state_dir).run(plan, approve=args.approve,
                                                 retry_interrupted=args.retry_interrupted, **agent_options(args))
