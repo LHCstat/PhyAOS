@@ -41,4 +41,16 @@ verify_paper_manifest(snapshot, root, expected_sha256=pin)
 
 单文件记录原始文件字节的 SHA-256 及字节数。目录记录按相对路径排序的条目，摘要采用规范化 JSON 后计算 SHA-256。只有远程定位符的来源得到 `reference_only`。快照摘要覆盖整个规范化来源和证据，独立保存的 `expected_sha256` 可绑定本次验证。快照路径均为相对路径。
 
-来源核对可通过 CLI 和 Python API 执行。记录的 DOI、arXiv 或 URL 保留为声明来源。内容取得、PDF 提取、分析与科学结果验收由后续流程处理。
+## 提取本地文本
+
+```python
+from phyaos.paper_text import extract_paper_text
+
+report = extract_paper_text(snapshot, root, expected_sha256=pin)
+```
+
+接口先复验来源快照，再重新读取并校验解析程序实际接收的字节。报告记录论文及补充材料中的相对文件路径、原始摘要、字节数、格式和状态。`reference_only` 表示本次只有远程引用。代码和数据参与清单复验。
+
+支持 UTF-8 `.txt`、`.md`、`.markdown` 和 PDF。文本文件以一个文本块呈现。PDF 使用本机安装的 pypdf 提取文本层，并记录实际解析器版本和从 1 开始的物理页序号。空白或无文本层的页保留 `blank` 状态。文件级状态还包括 `encrypted`、`invalid`、`unsupported` 和 `dependency_unavailable`。混合结果可报告 `partial` 或 `unavailable`，具体状态保留在各文件或页中。 [pypdf 文本提取文档](https://pypdf.readthedocs.io/en/stable/user/extract-text.html)
+
+当前范围为本地取证和文本层提取。远程材料取得、扫描页 OCR、公式结构化与科学结果验收由各自的后续流程处理。
