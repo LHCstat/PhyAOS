@@ -55,4 +55,4 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 `agent-run` 步骤须有 `approval: true`。首次运行和后续恢复需提供同一份许可，通过 `--agent-repo` 指定明确可对所选后端开放的本地仓库，通过 `--agent-commit` 指定完整提交 ID。每项 `--agent-backend` 按偏好顺序列出允许的后端，`--max-agent-invocations` 指定整个工作流的调用上限。查看报告链接的已解析审批请求后，使用 `--approve STEP REVIEWER`。允许有条件的适配器能力时使用 `--allow-conditional-agents`。仅在明确允许对外提供已归档项目上下文时加 `--include-agent-memory`。
 
-每次尝试在执行前持久化占用一个调用额度。输出不确定时保留额度，需确认原进程停止后才可显式重试。调用数由工作流限制，实际计费由提供商账户约束。状态目录包含解析后的提示、结果与证据，由操作者控制访问。
+每次尝试在执行前持久化占用一个调用额度。`backend: null` 的审批请求列出符合条件的后端顺序。确认失败后的下一次尝试按该顺序选择，固定后端的步骤始终使用指定后端。输出不确定时保留额度，需确认原进程停止后才可显式重试。调用数由工作流限制，实际计费由提供商账户约束。状态目录包含解析后的提示、结果与证据，由操作者控制访问。

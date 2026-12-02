@@ -140,13 +140,18 @@ def prepare_agent_request(inputs, permit, state, identifier, run_dir):
     memory_sha256 = state["memory_context_sha256"] if permit["include_memory"] else None
     request = {"backend": selected, "inputs": inputs, "permission": "read-only",
                "memory_context_sha256": memory_sha256}
+    original_fingerprint = digest(request)
+    request["backend_order"] = list(candidates) if inputs["backend"] is None else [selected]
     record = state["steps"][identifier]
     request_path = run_dir / agent_request_file(identifier)
     if request_path.resolve() != request_path:
         raise ValueError("Agent approval request path must stay inside its workflow directory")
     if "agent_request_sha256" in record:
         if digest(request) != record["agent_request_sha256"]:
-            raise ValueError("Agent arguments have changed since the approval request was recorded")
+            if original_fingerprint != record["agent_request_sha256"]:
+                raise ValueError("Agent arguments have changed since the approval request was recorded")
+            # Older approval requests only authorized their single named backend.
+            request["backend_order"] = [selected]
     else:
         request_path.parent.mkdir(exist_ok=True)
         write_json(request_path, request)
@@ -554,6 +559,9 @@ class ResearchWorkflow:
                                    "directory": relative.as_posix()}
                         if agent_request is not None:
                             state["agent_reservations"] += 1
+                            order = agent_request["backend_order"]
+                            backend = order[min(len(record["attempts"]), len(order) - 1)]
+                            agent_request = {**agent_request, "backend": backend}
                             attempt.update(agent_reservation=state["agent_reservations"], backend=agent_request["backend"])
                         record["attempts"].append(attempt)
                         record["status"] = "running"

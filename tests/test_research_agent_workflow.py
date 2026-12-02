@@ -87,6 +87,21 @@ class ResearchAgentWorkflowTests(unittest.TestCase):
         self.assertEqual(done["agent_reservations"], 1)
         self.assertIn("budget", done["steps"]["second"]["error"])
 
+    def test_definite_backend_failure_uses_the_approved_fallback_order(self):
+        task = plan(agent_step("review"))
+        permit = {**self.permit, "max_invocations": 2}
+        paused = self.workflow.run(task, agent_permit=permit)
+        request_path = Path(paused["directory"]) / "agent-approvals/step-review.json"
+        request = json.loads(request_path.read_text(encoding="utf-8"))
+        self.assertEqual(request["backend_order"], ["claude", "codex"])
+        with patch("phyaos.research_workflow.run_research_agent", side_effect=[
+            {"status": "unavailable"}, {"status": "succeeded", "backend": "codex"},
+        ]) as run:
+            result = self.workflow.run(task, agent_permit=permit, approve=("review", "operator"))
+        self.assertEqual([call.kwargs["backend"] for call in run.call_args_list], ["claude", "codex"])
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(result["agent_reservations"], 2)
+
     def test_python_entry_validates_ids_and_escapes_dos_reserved_stems(self):
         with self.assertRaisesRegex(ValueError, "id"):
             self.workflow.run(plan(agent_step("../../outside")), agent_permit=self.permit)
