@@ -6,18 +6,21 @@ from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 from threading import Event
 from time import monotonic, time
 
 from . import __version__
+from .autoresearch import evaluate_candidate, validate_labeled_cases
 from .backend_capabilities import backend_candidates
-from .experiment_runner import load_json
+from .experiment_runner import DockerRunner, load_json
 from .memory_service import MemoryService
 from .research_local_actions import LOCAL_ACTION_INPUTS, prepare_local_action
 from .runtime import execute, git, now, write_json
 from .science_reproduction import verify_archive
+from .science_plugins import slurm_observations
 from .skill_evolution import publish_lock
 
 
@@ -28,6 +31,8 @@ ACTIONS = {
     "verify-reproduction": {"directory"},
     "discover": {"dataset"},
     "arena": {"specification"},
+    "materials-check": {"checker", "input"},
+    "autoresearch-score": {"source", "scorer", "cases", "split", "image_id"},
     **LOCAL_ACTION_INPUTS,
 }
 FINISHED = {"succeeded", "skipped", "blocked", "failed", "interrupted"}
@@ -104,6 +109,43 @@ def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel, state_dir
         candidates = backend_candidates(required, allowed=allowed, permission=inputs["permission"])
         time_left(action, deadline)
         return {"candidates": list(candidates)}
+    if action == "materials-check":
+        checker = inputs["checker"]
+        payload = inputs["input"]
+        if checker == "slurm-observations":
+            result = slurm_observations(payload)
+        elif checker == "wannier90-hr" and isinstance(payload, str):
+            from .materials_import import _check_wannier
+
+            result = _check_wannier(payload)
+        else:
+            raise ValueError("Use slurm-observations with copied accounting records or wannier90-hr with text")
+        time_left(action, deadline)
+        return result
+    if action == "autoresearch-score":
+        source, scorer = inputs["source"], inputs["scorer"]
+        cases, split, image_id = inputs["cases"], inputs["split"], inputs["image_id"]
+        if not all(isinstance(script, str) and script.strip() for script in (source, scorer)):
+            raise ValueError("AutoResearch candidate and scorer must be nonempty Python text")
+        if split not in ("train", "holdout"):
+            raise ValueError("AutoResearch split must be train or holdout")
+        if not isinstance(image_id, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
+            raise ValueError("AutoResearch requires the immutable ID of a local Docker image")
+        validate_labeled_cases(cases, split)
+
+        def remaining():
+            if cancel.is_set():
+                raise KeyboardInterrupt
+            return time_left(action, deadline)
+
+        runner = DockerRunner.resolve(image_id, remaining)
+        if runner.image_id != image_id:
+            raise ValueError("Docker resolved a different image ID")
+        result = evaluate_candidate(source.encode("utf-8"), scorer.encode("utf-8"), cases, split,
+                                    attempt_dir / "trial", runner, remaining=remaining, cancel=cancel,
+                                    case_inputs_only=True)
+        remaining()
+        return {**result, "split": split, "image_id": image_id}
     module_state = attempt_dir / "module"
     if action in LOCAL_ACTION_INPUTS:
         module_state, arguments = prepare_local_action(action, inputs, attempt_dir, state_dir)
@@ -169,7 +211,8 @@ def complete_attempt(future, attempt_dir, record, max_attempts):
     attempt["ended_at"] = now()
     attempt["artifacts"] = {}
     for name in ("inputs.json", "action-input.json", "action-input.txt", "stdout.log", "stderr.log",
-                 "tool/stdout.log", "tool/stderr.log"):
+                 "tool/stdout.log", "tool/stderr.log", "trial/experiment/stdout.log", "trial/experiment/stderr.log",
+                 "trial/evaluator/stdout.log", "trial/evaluator/stderr.log"):
         path = attempt_dir / name
         if path.is_file():
             attempt["artifacts"][name] = path_digest(path)
@@ -242,6 +285,8 @@ class ResearchWorkflow:
         for step in plan["steps"]:
             if ACTIONS.get(step["action"]) != step["inputs"].keys():
                 raise ValueError(f"Step {step['id']!r} has an unregistered action or unexpected inputs")
+            if step["action"] == "autoresearch-score" and not step["approval"]:
+                raise ValueError(f"Step {step['id']!r} requires approval before evaluating candidate software")
         plan_sha256 = digest(plan)
         # Keep nested science archives below the Windows CreateProcess path limit.
         run_id = plan_sha256[:20]

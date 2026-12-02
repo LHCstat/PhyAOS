@@ -39,9 +39,13 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 | `skill-capture` | `name` 与内联失败证据 `evidence`，保存至本次尝试 |
 | `runtime-show` | 本地共享状态中的 `run_id` |
 | `tool-call` | 已发布的工具 `name`、固定 `version` 和 JSON `input`，需要本地 Docker |
+| `materials-check` | `checker` 取 `slurm-observations` 或 `wannier90-hr`，`input` 分别为已有的记账观测或哈密顿量文本 |
+| `autoresearch-score` | 冻结的 Python `source`、独立 `scorer`、含 `inputs` 与 `targets` 的 `cases`、`split` 及本地 Docker `image_id` |
 
 每步可设 `timeout`、`attempts` 和 `approval`。总墙钟从第一次执行开始，包含后续等待审批的时间，单步受到剩余总时间约束。工作流复用现有 CLI 和 Tool Factory 接口，在各次尝试记录输入、标准输出、错误与哈希。后端路由只计算候选，当前动作无需模型账户。
 
 仓库的 `.phyaos/runs/research` 默认保存计划、状态、Markdown 报告和执行产物。控制进程中途退出时，未持久化结果的步骤标为中断。确认原尝试已停止后，可用 `--retry-interrupted STEP` 使用剩余尝试次数。失败、跳过或中断的前置步骤会限制依赖步骤执行。保留各次尝试便于检查失败及恢复原因。
 
 新任务从同一项目检索有来源的记忆，并保存检索快照。工作流完成后会把步骤结果摘要登记到项目记忆。审批和恢复会先核对计划、尝试文件与复现归档。 [共享记忆服务](MEMORY_SERVICE.md) · [后端能力](BACKEND_CAPABILITIES.md)
+
+材料检查的科学判定在 Wannier90 的 `output.status` 或 Slurm 的 `output.latest.status`。可在后续步骤按判定决定是否继续。`autoresearch-score` 要求步骤审批。候选和评分器在两个独立 Docker 容器中执行，候选只接收 `cases.inputs`，评分器接收完整用例。

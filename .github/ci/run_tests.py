@@ -10,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 DOCKER_PATTERNS = ("test_experiment_runner.py", "test_tool_*.py")
 DOCKER_TESTS = {
+    "test_experiment_runner.LiveDockerTests.test_live_docker_scores_workflow_after_approval",
     "test_experiment_runner.LiveDockerTests.test_live_docker_removes_running_container_after_timeout",
     "test_experiment_runner.LiveDockerTests.test_live_docker_runs_candidate_and_scorer_in_separate_isolated_containers",
     "test_tool_factory_live.LiveToolFactoryTests.test_qualified_periodic_tool_becomes_callable_after_review",

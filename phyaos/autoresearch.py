@@ -121,12 +121,19 @@ class Budget:
 
 def score_candidate(source: bytes, scorer: bytes, cases, split: str, logs: Path,
                     budget: Budget, runner: DockerRunner | None, *, case_inputs_only: bool = False) -> dict:
+    return evaluate_candidate(source, scorer, cases, split, logs, runner, remaining=budget.remaining,
+                              cancel=budget.cancel, case_inputs_only=case_inputs_only)
+
+
+def evaluate_candidate(source: bytes, scorer: bytes, cases, split: str, logs: Path,
+                       runner: DockerRunner | None, *, remaining, cancel: Event,
+                       case_inputs_only: bool = False) -> dict:
     inputs = cases["inputs"] if case_inputs_only else cases
     predictions, elapsed = run_program(source, EXPERIMENT, inputs, logs / "experiment",
-                                       budget.remaining, budget.cancel, runner)
+                                       remaining, cancel, runner)
     request = {"cases": cases, "predictions": predictions, "split": split, "elapsed_seconds": elapsed}
     result, _ = run_program(scorer, "evaluate.py", request, logs / "evaluator",
-                            budget.remaining, budget.cancel, runner)
+                            remaining, cancel, runner)
     if not isinstance(result, dict):
         raise ExperimentError("evaluate.py must emit an object")
     score = result.get("score")

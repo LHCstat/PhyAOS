@@ -55,7 +55,8 @@
 - P1-04 的计划校验和离线调度整合为 `59e35fd`、`01a7b92`。`f8785a0` 加入 FHS 2005 中英文单行规划。独立验收验证并行、失败重试、中断恢复、总时限、审批、真实离线 FHS 数值计算与归档独立评价。已修复步骤目录冲突、跨期限审批、归档文件篡改与单独替换运行 ID。显式计划可复用本地记忆、现有 Runtime 记录、Skill 证据和已发布工具。任意目标规划、动态迭代与有预算的 Agent 实际执行仍待集成。 [工作流文档](docs/RESEARCH_WORKFLOW.md) · [Python DAG 工具](https://docs.python.org/3/library/graphlib.html)
 - P1-05 的共享记忆整合为 `eea1442`、`2f4ae10` 和 `e634d55`。工作流自动保存相关项目上下文和带运行来源的结果摘要。独立验收验证 SQLite v1 迁移、项目隔离、失败事务回滚、到期边界、未核实事实与 Windows MCP SDK 2.3.0 实际 stdio。三种真实 Agent 的连续协作仍待取得运行授权与证据。 [共享记忆文档](docs/MEMORY_SERVICE.md) · [SQLite 事务](https://www.sqlite.org/lang_transaction.html) · [MCP 规范](https://modelcontextprotocol.io/specification/latest)
 - P1-06 的能力登记与离线诊断整合为 `d580f7c`、`01b1353` 和 `0b33f72`。路由复用有序候选与能力过滤，独立审查验证离线诊断零后端启动和布尔授权边界。三个 CLI 的历史只读成功记录与本次离线证据分开标注。新的真实账户端到端矩阵待获授权运行。 [后端能力文档](docs/BACKEND_CAPABILITIES.md)
-- 当前源码版本 `0.3.0.dev0`。集成专项在 Windows 执行 33 项工作流测试与 4 项工具工厂测试，全部通过。已发布版本仍可从 `v0.2.0` 安装。
+- 当前源码版本 `0.3.0.dev0`。在 Windows 3.13 本地执行整套离线验证，共 234 项，230 项通过，4 项真实 Docker 测试按预期跳过。MCP stdio 测试在该套件实跑通过。提交 `787f3c6` 的 11 项主线 CI 作业全部成功，包括 Linux 实际 Docker、Windows/Linux 安装、六组官方支持的 Python 测试矩阵以及 Linux Python 3.14 试验。 [本次主线 CI](https://github.com/LHCstat/PhyAOS/actions/runs/46817823583)
+- 独立集成复验通过自然语言 FHS、显式审批恢复、归档运行 ID 验证和跨项目记忆拦截。工具集成模拟验证了取消传播和日志归档。对带超时原因的容器执行器错误，`787f3c6` 明确记录 `timed_out`。 [工作流文档](docs/RESEARCH_WORKFLOW.md)
 
 ## 第一轮 · 阶段与范围
 

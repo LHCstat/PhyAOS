@@ -170,5 +170,32 @@ class LiveDockerTests(unittest.TestCase):
         self.assertEqual((self.logs / "timeout" / "stdout.log").read_text().strip(), "started")
         self.assert_containers_removed(1)
 
+    def test_live_docker_scores_workflow_after_approval(self):
+        from phyaos.research_workflow import ResearchWorkflow
+
+        source = "import json,sys\nrows=json.load(sys.stdin)\nassert rows == [2]\nprint(json.dumps([4]))\n"
+        scorer = ("import json,sys\npayload=json.load(sys.stdin)\n"
+                  "assert payload['split'] == 'holdout'\n"
+                  "print(json.dumps({'score': int(payload['cases']['targets'] != payload['predictions'])}))\n")
+        plan = {"schema_version": 1, "project": "docker-scoring", "description": "Docker scoring fixture",
+                "parallelism": 1, "max_seconds": 60, "steps": [{
+                    "id": "score", "after": [], "approval": True, "attempts": 1, "timeout": 45,
+                    "action": "autoresearch-score", "inputs": {
+                        "source": source, "scorer": scorer, "cases": {"inputs": [2], "targets": [4]},
+                        "split": "holdout", "image_id": self.runner.image_id,
+                    },
+                }]}
+        workflow = ResearchWorkflow(self.logs)
+        with patch("phyaos.experiment_runner.execute", side_effect=self.observe_attach):
+            self.assertEqual(workflow.run(plan)["status"], "waiting_approval")
+            self.assertFalse(self.containers)
+            result = workflow.run(plan, approve=("score", "Docker fixture reviewer"))
+        self.assertEqual(result["status"], "succeeded", result["steps"])
+        self.assertEqual(result["steps"]["score"]["output"]["score"], 0)
+        files = result["steps"]["score"]["attempts"][0]["artifacts"]
+        self.assertIn("trial/experiment/stdout.log", files)
+        self.assertIn("trial/evaluator/stdout.log", files)
+        self.assert_containers_removed(2)
+
 
 run_python = subprocess.run

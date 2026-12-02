@@ -192,3 +192,30 @@ class ResearchWorkflowTests(unittest.TestCase):
         with patch("phyaos.research_workflow.run_action", side_effect=time_out):
             result = self.workflow.run(plan(step("plain")))
         self.assertEqual(result["steps"]["plain"]["attempts"][0]["status"], "timed_out")
+
+    def test_materials_check_reuses_packaged_wannier_validator(self):
+        check = {**step("mat"), "action": "materials-check", "inputs": {
+            "checker": "wannier90-hr", "input": "Synthetic 1x1 Hamiltonian\n1\n1\n1\n0 0 0 1 1 1.0 0.0\n",
+        }}
+        result = self.workflow.run(plan(check))
+        self.assertEqual(result["steps"]["mat"]["output"]["status"], "pass")
+
+    def test_autoresearch_scores_frozen_cases_after_approval(self):
+        action = {**step("score", approve=True), "action": "autoresearch-score", "inputs": {
+            "source": "print('candidate')", "scorer": "print('scorer')", "cases": {"inputs": [1], "targets": [2]},
+            "split": "holdout", "image_id": "sha256:" + "a" * 64,
+        }}
+        with (
+            patch("phyaos.research_workflow.DockerRunner.resolve") as docker,
+            patch("phyaos.autoresearch.run_program", side_effect=[([2], 0.1), ({"score": 0}, 0.1)]) as program,
+        ):
+            docker.return_value.image_id = action["inputs"]["image_id"]
+            waiting = self.workflow.run(plan(action))
+            self.assertEqual(waiting["status"], "waiting_approval")
+            program.assert_not_called()
+            result = self.workflow.run(plan(action), approve=("score", "Reviewer"))
+        self.assertEqual(result["steps"]["score"]["output"]["score"], 0)
+        self.assertEqual(program.call_args_list[0].args[2], [1])
+        self.assertEqual(program.call_args_list[1].args[2]["cases"], {"inputs": [1], "targets": [2]})
+        with self.assertRaisesRegex(ValueError, "approval"):
+            self.workflow.run(plan({**action, "approval": False}))
