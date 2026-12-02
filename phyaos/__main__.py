@@ -13,6 +13,7 @@ from . import __version__
 from .autoresearch import Lab, LabConfig, MetricGuard
 from .backend_cli import add_backend_commands, run_backend_command
 from .backends import ADAPTERS
+from .bench_cli import add_bench_commands, run_bench_command
 from .experiment_runner import load_json
 from .memory_cli import add_memory_commands, run_memory_command
 from .paper_cli import add_paper_commands, run_paper_command
@@ -98,12 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     add_tool_commands(commands)
     add_research_command(commands)
     add_backend_commands(commands)
-    bench = commands.add_parser("bench", help="freeze and compare PhyBench experiments")
-    bench_actions = bench.add_subparsers(dest="bench_action", required=True)
-    bench_actions.add_parser("freeze", help="freeze a benchmark manifest").add_argument("manifest", type=Path)
-    compare = bench_actions.add_parser("compare", help="compare results against a frozen manifest")
-    compare.add_argument("manifest", type=Path)
-    compare.add_argument("results", type=Path)
+    add_bench_commands(commands)
     add_paper_commands(commands)
 
     args = parser.parse_args(argv)
@@ -113,14 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(report, ensure_ascii=True, allow_nan=False))
             return 0
         if args.command == "bench":
-            from .phybench import compare_results, freeze_manifest
-
-            manifest = load_json(args.manifest.read_text(encoding="utf-8-sig"), unique_keys=True)
-            if args.bench_action == "freeze":
-                report = freeze_manifest(manifest)
-            else:
-                results = load_json(args.results.read_text(encoding="utf-8-sig"), unique_keys=True)
-                report = compare_results(manifest, results)
+            report = run_bench_command(args)
             print(json.dumps(report, ensure_ascii=True, allow_nan=False))
             return 0
         if args.command == "research":

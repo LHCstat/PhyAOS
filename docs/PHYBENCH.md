@@ -43,6 +43,13 @@ v1 清单可以用以下合成场景查看字段形状。
 
 ## 派发与独立评分
 
+```sh
+python -m phyaos bench plan frozen.json --sha256 PINNED_MANIFEST_SHA256 > run-requests.json
+python -m phyaos bench evaluator-request frozen.json one-run.json --sha256 PINNED_MANIFEST_SHA256
+```
+
+调度方从 `run-requests.json` 中选取一条独立请求存入 `one-run.json`。评分请求含评分规则，只提供给独立评分器。CLI 拒绝读取会改变十进制数值的 JSON 浮点字面量。
+
 ```python
 from phyaos.phybench import evaluation_request, plan_runs
 
@@ -53,7 +60,7 @@ scoring_request = evaluation_request(
 )
 ```
 
-调度方先核对独立保存的清单摘要，再按组标识、任务标识、种子的顺序生成全部运行请求。每份请求是可以保存为 JSON 的独立快照，提供组和模块、任务及类别、种子、该任务输入、固定模型版本、权限、时间、Token 和美元额度。`run_sha256` 将请求的内容绑定到这次冻结。改动本地副本不会影响其它请求或冻结清单，改动后的请求无法通过原计划验证。
+调度方先核对独立保存的清单摘要，再按组标识、任务标识、种子的顺序生成全部运行请求。每份请求是可以保存为 JSON 的独立快照，提供组和模块、任务及类别、种子、该任务输入、固定模型版本、权限、时间、Token 和美元额度。`run_sha256` 将请求的内容绑定到这次冻结。改动请求副本后，原派发绑定仍要求原有内容。
 
 可信调度方只将单次请求交给对应候选执行器，将冻结清单和评分规则保留给评估端。请求仅含候选输入与运行绑定，评分规则及其他组的输出分别存放。SHA-256 绑定不提供机密性或访问权限。调度方负责分发边界以及实际执行中的模型、权限和预算约束。
 

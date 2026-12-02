@@ -153,7 +153,7 @@ class PhyBenchTests(unittest.TestCase):
     def setUp(self):
         self.frozen = freeze_manifest(fixture_manifest())
 
-    def test_cli_freezes_and_compares_against_the_saved_artifact(self):
+    def test_cli_dispatches_and_compares_against_the_saved_artifact(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             manifest, frozen_file, results = (root / name for name in ("manifest.json", "frozen.json", "results.json"))
@@ -163,6 +163,18 @@ class PhyBenchTests(unittest.TestCase):
             frozen_file.write_bytes(output)
             frozen = json.loads(output)
             self.assertEqual(frozen, self.frozen)
+            pin = frozen["manifest_sha256"]
+            output = subprocess.check_output([*command, "plan", str(frozen_file), "--sha256", pin], timeout=30)
+            runs = json.loads(output)
+            self.assertEqual(runs, plan_runs(frozen, expected_manifest_sha256=pin))
+            selected = root / "run.json"
+            selected.write_text(json.dumps(runs[0]), encoding="utf-8")
+            scoring = [*command, "evaluator-request", str(frozen_file), str(selected), "--sha256"]
+            output = subprocess.check_output([*scoring, pin], timeout=30)
+            self.assertEqual(json.loads(output), evaluation_request(frozen, runs[0], expected_manifest_sha256=pin))
+            wrong_pin = subprocess.run([*scoring, "0" * 64], capture_output=True, encoding="utf-8", timeout=30)
+            self.assertEqual(wrong_pin.returncode, 2)
+            self.assertIn("expected pin", wrong_pin.stderr)
             rows = [fixture_result(frozen, "native", 4, cost=0),
                     fixture_result(frozen, "with-memory", 4, correctness=0.5, cost=0)]
             results.write_text(json.dumps(rows), encoding="utf-8")
