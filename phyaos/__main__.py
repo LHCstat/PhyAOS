@@ -15,6 +15,7 @@ from .backend_cli import add_backend_commands, run_backend_command
 from .backends import ADAPTERS
 from .experiment_runner import load_json
 from .memory_cli import add_memory_commands, run_memory_command
+from .paper_cli import add_paper_commands, run_paper_command
 from .research_cli import add_research_command, run_research_command
 from .runtime import PERMISSIONS, Runtime, Task
 from .skill_cli import add_skill_commands, run_skill_command
@@ -103,25 +104,12 @@ def main(argv: list[str] | None = None) -> int:
     compare = bench_actions.add_parser("compare", help="compare results against a frozen manifest")
     compare.add_argument("manifest", type=Path)
     compare.add_argument("results", type=Path)
-    paper = commands.add_parser("paper", help="freeze and verify paper reproduction sources")
-    paper_actions = paper.add_subparsers(dest="paper_action", required=True)
-    freeze_paper = paper_actions.add_parser("freeze", help="freeze a local paper source manifest")
-    verify_paper = paper_actions.add_parser("verify", help="verify a frozen paper source manifest")
-    for action in (freeze_paper, verify_paper):
-        action.add_argument("manifest", type=Path)
-        action.add_argument("--root", type=Path, required=True)
-    verify_paper.add_argument("--sha256", help="independently recorded frozen manifest SHA-256")
+    add_paper_commands(commands)
 
     args = parser.parse_args(argv)
     try:
         if args.command == "paper":
-            from .paper_intake import freeze_paper_manifest, verify_paper_manifest
-
-            manifest = load_json(args.manifest.read_text(encoding="utf-8-sig"), unique_keys=True)
-            if args.paper_action == "freeze":
-                report = freeze_paper_manifest(manifest, args.root)
-            else:
-                report = verify_paper_manifest(manifest, args.root, expected_sha256=args.sha256)
+            report = run_paper_command(args)
             print(json.dumps(report, ensure_ascii=True, allow_nan=False))
             return 0
         if args.command == "bench":
@@ -167,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
                     raise
                 raise ValueError('Install the tools extra with pip install -e ".[tools]"') from error
             print(json.dumps(report, ensure_ascii=True, allow_nan=False))
-            return 0 if report["status"] in ("draft", "qualified", "published", "completed") else 4
+            return 0 if report["status"] in ("draft", "qualified", "published", "completed", "matched") else 4
         if args.command == "arena":
             from .hypothesis_arena import run_arena
 

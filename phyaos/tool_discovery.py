@@ -24,7 +24,8 @@ def _tool_ref(name, version):
     return name, version
 
 
-def _allowed_refs(allowed):
+def validate_tool_allowlist(allowed) -> set[tuple[str, int]]:
+    """Normalize explicitly allowed tool names and exact versions."""
     if not isinstance(allowed, Iterable) or isinstance(allowed, (str, bytes, dict)):
         raise ValueError("An explicit allowlist of tool name and version pairs is required")
     refs = set()
@@ -51,7 +52,7 @@ def _receipt(release):
 
 def discover_tools(registry: ToolRegistry, task: str, value, *, allowed) -> dict:
     """Rank published, allowed versions by distinct matched keyword count."""
-    refs = _allowed_refs(allowed)
+    refs = validate_tool_allowlist(allowed)
     if not isinstance(task, str) or not task.strip() or "\0" in task:
         raise ValueError("Tool discovery task must be nonempty text without NUL characters")
     validate_value(True, value, "Discovery input")
@@ -102,7 +103,7 @@ def _keyword_match(release, tokens, value):
 def invoke_discovered_tool(factory: ToolFactory, selected: dict, value, *, allowed,
                            timeout=30, deadline=None, cancel=None, logs=None) -> dict:
     """Recheck the operator allowlist and pinned selection before Tool Factory execution."""
-    refs = _allowed_refs(allowed)
+    refs = validate_tool_allowlist(allowed)
     if not isinstance(selected, dict) or not {*RELEASE_FIELDS, "input_sha256"} <= selected.keys():
         raise ValueError("Invocation requires a pinned discovery selection")
     name, version = _tool_ref(selected["name"], selected["version"])

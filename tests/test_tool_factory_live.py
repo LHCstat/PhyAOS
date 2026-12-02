@@ -57,8 +57,29 @@ class LiveToolFactoryTests(unittest.TestCase):
             self.draft["draft_id"], result["evaluation_id"], "docker-test-reviewer", "json-stdio",
         )
         self.assertEqual(release["manifest"], self.manifest)
-        called = self.factory.call(self.manifest["name"], request, version=release["version"], timeout=30)
+        directory = self.factory.directory.parent
+        request_path = directory / "input.json"
+        request_path.write_text(json.dumps(request), encoding="utf-8")
+        cmd = [sys.executable, "-m", "phyaos", "--state-dir", str(directory), "tool"]
+        allowed = ["--allow", f"{release['name']}@{release['version']}"]
+        discovery = subprocess.run(
+            [*cmd, "discover", "periodic coordination", str(request_path), *allowed],
+            capture_output=True, text=True, encoding="utf-8", timeout=20,
+        )
+        self.assertEqual(discovery.returncode, 0, discovery.stderr)
+        report = json.loads(discovery.stdout)
+        self.assertEqual(report["status"], "matched")
+        self.assertEqual(report["selected"]["source_sha256"], release["source_sha256"])
+        report_path = directory / "discovery.json"
+        report_path.write_text(discovery.stdout, encoding="utf-8")
+        execution = subprocess.run(
+            [*cmd, "invoke", "periodic coordination", str(report_path), str(request_path), *allowed],
+            capture_output=True, text=True, encoding="utf-8", timeout=65,
+        )
+        self.assertEqual(execution.returncode, 0, execution.stderr)
+        called = json.loads(execution.stdout)
         self.assertEqual(called["image_id"], result["image_id"])
+        self.assertEqual(called["version"], release["version"])
         self.assertEqual(called["output"], {"pairs": [[0, 1], [0, 2]], "coordination_numbers": [2, 1, 1, 0]})
 
     def test_schema_valid_wrong_holdout_label_blocks_publication(self):

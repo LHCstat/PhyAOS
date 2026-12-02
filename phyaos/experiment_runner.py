@@ -4,6 +4,7 @@ from base64 import b64encode
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 import json
 import os
 from pathlib import Path
@@ -48,8 +49,19 @@ def unique_object(pairs):
     return result
 
 
-def load_json(source: str, *, unique_keys: bool = False):
-    return json.loads(source, parse_float=finite_float, parse_constant=finite_float,
+def _preserve_decimal_float(token):
+    number = finite_float(token)
+    try:
+        if Decimal(str(number)) == Decimal(token):
+            return number
+    except InvalidOperation:
+        pass
+    raise ValueError("JSON parsing cannot preserve a number's decimal value")
+
+
+def load_json(source: str, *, unique_keys: bool = False, preserve_decimal: bool = False):
+    return json.loads(source, parse_float=_preserve_decimal_float if preserve_decimal else finite_float,
+                      parse_constant=finite_float,
                       object_pairs_hook=unique_object if unique_keys else None)
 
 

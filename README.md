@@ -167,6 +167,20 @@ python -m phyaos tool call periodic-coordination INPUT_JSON --version 1
 
 评测和调用使用同一固定镜像 ID，容器禁网并只读运行，输入为 JSON 标准输入，结果为 JSON 标准输出。示例的结构和测试输入可从清单及用例查看。[接口清单](examples/tool_factory/manifest.json) · [独立用例](examples/tool_factory/cases.json)
 
+需要按科研目标匹配工具时，发现命令按关键词和输入 Schema 排序，仅检索操作者明确允许的已批准版本。发现结果记录输入、源码、契约及评价摘要。并列最高的匹配会返回 `ambiguous`。调用复验所选版本与实际输入和执行载荷。
+
+```sh
+python -m phyaos tool discover "periodic coordination" INPUT_JSON --allow periodic-coordination@1 > selection.json
+python -m phyaos tool invoke "periodic coordination" selection.json INPUT_JSON --allow periodic-coordination@1
+```
+
+CLI 调用会对给定任务、输入和允许名单重新匹配，并要求唯一匹配与所存选择一致。发现和调用拒绝读取会改变十进制数值的浮点字面量。MCP 客户端可用同一状态目录启动本地 stdio 服务。操作者在启动时以 `--allow NAME@VERSION` 锁定允许名单，可重复传入该选项。服务提供 `tool_discover` 与 `tool_invoke`，各接收自然语言 `task` 和经 SDK 解析的 JSON `value`。调用时服务先查找唯一匹配，未找到或并列则返回发现报告。调用日志保留在本地状态目录。
+
+```sh
+python -m pip install -e ".[tools,mcp]"
+python -m phyaos.tool_mcp --state-dir .phyaos/runs --allow periodic-coordination@1
+```
+
 ## 验证
 
 ~~~sh

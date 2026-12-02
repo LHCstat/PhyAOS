@@ -1,5 +1,6 @@
 """Command-line interface for the JSON tool registry."""
 
+from argparse import ArgumentTypeError
 from pathlib import Path
 
 from .backends import ADAPTERS
@@ -34,10 +35,27 @@ def add_tool_commands(commands):
     call.add_argument("input", type=Path)
     call.add_argument("--version", type=int)
     call.add_argument("--timeout", type=float, default=30)
+    discover = action.add_parser("discover", help="match an input against explicitly allowed published tools")
+    discover.add_argument("task")
+    discover.add_argument("input", type=Path)
+    invoke = action.add_parser("invoke", help="run the exact release and input recorded by discovery")
+    invoke.add_argument("task")
+    invoke.add_argument("report", type=Path)
+    invoke.add_argument("input", type=Path)
+    invoke.add_argument("--timeout", type=float, default=30)
+    for command in (discover, invoke):
+        command.add_argument("--allow", required=True, action="append", type=tool_version_pair, metavar="NAME@VERSION")
 
 
-def read_json(path):
-    return load_json(path.read_text(encoding="utf-8-sig"), unique_keys=True)
+def tool_version_pair(text: str) -> tuple[str, int]:
+    name, marker, version = text.rpartition("@")
+    if not marker or not name or not version.isascii() or not version.isdecimal() or not 1 <= len(version) <= 19:
+        raise ArgumentTypeError("Tool allowlist entries must name a release as NAME@VERSION")
+    return name, int(version)
+
+
+def read_json(path, *, preserve_decimal=False):
+    return load_json(path.read_text(encoding="utf-8-sig"), unique_keys=True, preserve_decimal=preserve_decimal)
 
 
 def run_tool_command(args):
@@ -58,3 +76,21 @@ def run_tool_command(args):
             return {"status": "completed", "tools": factory.list_tools(args.query)}
         case "call":
             return factory.call(args.name, read_json(args.input), version=args.version, timeout=args.timeout)
+        case "discover":
+            from .tool_discovery import discover_tools
+
+            value = read_json(args.input, preserve_decimal=True)
+            return discover_tools(factory.registry, args.task, value, allowed=args.allow)
+        case "invoke":
+            from .tool_discovery import discover_tools, invoke_discovered_tool
+
+            report = read_json(args.report)
+            if not isinstance(report, dict) or report.get("status") != "matched":
+                raise ValueError("Invocation requires a discovery report with one selected release")
+            value = read_json(args.input, preserve_decimal=True)
+            current = discover_tools(factory.registry, args.task, value, allowed=args.allow)
+            if current["status"] != "matched" or current["selected"] != report.get("selected"):
+                raise ValueError("The recorded selection does not match the unique current match for this task and input")
+            return invoke_discovered_tool(
+                factory, current["selected"], value, allowed=args.allow, timeout=args.timeout,
+            )

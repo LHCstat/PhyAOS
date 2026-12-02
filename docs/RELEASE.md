@@ -25,6 +25,7 @@
 | jsonschema | MIT · [上游许可](https://github.com/python-jsonschema/jsonschema/blob/main/COPYING) |
 | referencing | MIT · [上游许可](https://github.com/python-jsonschema/referencing/blob/main/COPYING) |
 | MCP Python SDK | MIT · [上游许可](https://github.com/modelcontextprotocol/python-sdk/blob/main/LICENSE) |
+| pypdf | BSD-3-Clause · [上游许可](https://github.com/py-pdf/pypdf/blob/main/LICENSE) |
 | coverage.py | Apache-2.0 · [上游许可](https://github.com/coveragepy/coveragepy/blob/main/LICENSE.txt) |
 | Ruff | MIT，部分组件适用各自附带的条款 · [上游许可](https://github.com/astral-sh/ruff/blob/main/LICENSE) |
 | setuptools | MIT · [上游许可](https://github.com/pypa/setuptools/blob/main/LICENSE) |

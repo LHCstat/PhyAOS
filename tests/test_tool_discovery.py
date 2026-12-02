@@ -5,6 +5,8 @@ from importlib.util import find_spec
 import json
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -46,6 +48,35 @@ class ToolDiscoveryTests(unittest.TestCase):
         })
         release = self.factory.publish(draft["draft_id"], evaluation["evaluation_id"], "fixture reviewer", "json-stdio")
         return release, source
+
+    def test_cli_rejects_tied_receipt_and_precision_lost_before_execution(self):
+        self.publish("first-distance", "Compute distance.")
+        self.publish("second-distance", "Compute distance.")
+        folder = self.factory.state_dir
+        input_path = folder / "input.json"
+        report_path = folder / "report.json"
+        cmd = [sys.executable, "-m", "phyaos", "--state-dir", str(folder), "tool"]
+        allowed = ["--allow", "first-distance@1", "--allow", "second-distance@1"]
+
+        def cli(*args):
+            return subprocess.run([*cmd, *map(str, args), *allowed],
+                                  capture_output=True, text=True, encoding="utf-8", timeout=20)
+
+        input_path.write_text("0.0", encoding="utf-8")
+        discovery = cli("discover", "distance", input_path)
+        self.assertEqual(discovery.returncode, 4, discovery.stderr)
+        report = json.loads(discovery.stdout)
+        self.assertEqual(report["status"], "ambiguous")
+        report_path.write_text(json.dumps({**report, "status": "matched", "selected": report["matches"][0]}),
+                               encoding="utf-8")
+        forged = cli("invoke", "distance", report_path, input_path)
+        self.assertEqual(forged.returncode, 2, forged.stderr)
+        self.assertIn("unique current match", forged.stderr)
+        input_path.write_text("1e-400", encoding="utf-8")
+        underflow = cli("discover", "first distance", input_path)
+        self.assertEqual(underflow.returncode, 2, underflow.stderr)
+        self.assertIn("cannot preserve", underflow.stderr)
+        self.assertFalse((self.factory.directory / "calls").exists())
 
     def test_ranks_only_explicit_published_versions_with_matching_input(self):
         from phyaos.tool_discovery import discover_tools

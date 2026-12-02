@@ -2,6 +2,13 @@
 
 P2-07 的量化评估模块使用冻结的评分标准，对外部提供的测量记录作确定性比较。评审方应先固定 intake 生成的 `manifest_sha256`，将其作为评分标准的 `paper_manifest_sha256`，从该论文证据制定指标，再独立保管 `rubric_sha256`。评分时通过 `expected_rubric_sha256` 传入该固定值。评估会验证评分标准的摘要、论文绑定和尝试记录的摘要字段。
 
+```sh
+python -m phyaos paper freeze-rubric rubric.json > frozen-rubric.json
+python -m phyaos paper assess frozen-rubric.json attempt.json --sha256 PINNED_RUBRIC_SHA256
+```
+
+CLI 拒绝加载会改变输入十进制数值的 JSON 浮点数字面量，例如被读成零的 `1e-400`。成功生成报告时退出状态为 0，科研结果看报告的 `status`。无效输入和不匹配的摘要触发错误退出。
+
 ```python
 from phyaos.paper_evaluation import evaluate_paper_attempt, freeze_paper_rubric
 
