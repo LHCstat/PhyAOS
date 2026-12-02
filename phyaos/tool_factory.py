@@ -126,20 +126,27 @@ class ToolFactory:
 
     def _call(self, name, input, *, version, timeout, deadline, cancel, logs, verify_release=None):
         end = end_time(timeout)
-        remaining = partial(remaining_time, timeout, end if deadline is None else min(end, deadline))
+        deadline = end if deadline is None else min(end, deadline)
+        cancel = Event() if cancel is None else cancel
+
+        def remaining():
+            if cancel.is_set():
+                raise KeyboardInterrupt
+            return remaining_time(timeout, deadline)
+
         release, source = self.registry.get_tool(name, version)
         if verify_release is not None:
             verify_release(release)
         manifest = release["manifest"]
         validate_value(manifest["input_schema"], input, "Tool input")
         image_id = release["evaluation"]["image_id"]
+        remaining()
         runner = DockerRunner.resolve(image_id, remaining)
         if runner.image_id != image_id:
             raise ExperimentError("The approved evaluation image is unavailable")
         if logs is None:
             logs = self.directory / "calls" / uuid4().hex
-        output, elapsed = run_program(source, TOOL_FILE, input, logs, remaining, cancel if cancel is not None else Event(), runner,
-                                      unique_keys=True)
+        output, elapsed = run_program(source, TOOL_FILE, input, logs, remaining, cancel, runner, unique_keys=True)
         validate_value(manifest["output_schema"], output, "Tool output")
         return {"status": "completed", "name": name, "version": release["version"],
                 "image_id": image_id, "output": output, "elapsed_seconds": elapsed,

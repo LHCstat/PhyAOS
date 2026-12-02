@@ -39,11 +39,14 @@ ACTIONS = {
     "arena": {"specification"},
     "materials-check": {"checker", "input"},
     "autoresearch-score": {"source", "scorer", "cases", "split", "image_id"},
+    "tool-discover": {"task", "input", "allowed"},
+    "tool-invoke": {"task", "input", "allowed", "selected"},
     **LOCAL_ACTION_INPUTS,
 }
 ACTION_APPROVAL_ERRORS = MappingProxyType({
     "agent-run": "Agent step {step!r} requires explicit approval",
     "autoresearch-score": "Step {step!r} requires approval before evaluating candidate software",
+    "tool-invoke": "Step {step!r} requires approval before invoking a discovered tool",
 })
 FINISHED = {"succeeded", "skipped", "blocked", "failed", "interrupted"}
 AGENT_PERMIT_FIELDS = {"repo", "base_commit", "backends", "max_invocations", "include_memory", "allow_conditional"}
@@ -260,6 +263,25 @@ def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel, state_dir
                                     case_inputs_only=True)
         remaining()
         return {**result, "split": split, "image_id": image_id}
+    if action in {"tool-discover", "tool-invoke"}:
+        from .tool_discovery import discover_tools, invoke_discovered_tool, require_current_tool_selection
+        from .tool_factory import ToolFactory
+
+        factory = ToolFactory(state_dir)
+        task, value, allowed = inputs["task"], inputs["input"], inputs["allowed"]
+        if action == "tool-discover":
+            result = discover_tools(factory.registry, task, value, allowed=allowed)
+        else:
+            selected = require_current_tool_selection(factory.registry, task, value, inputs["selected"], allowed=allowed)
+            if cancel.is_set():
+                raise KeyboardInterrupt
+            remaining = time_left(action, deadline)
+            result = invoke_discovered_tool(factory, selected, value, allowed=allowed, timeout=remaining,
+                                            deadline=monotonic() + remaining, cancel=cancel, logs=attempt_dir / "tool")
+        if cancel.is_set():
+            raise KeyboardInterrupt
+        time_left(action, deadline)
+        return result
     module_state = attempt_dir / "module"
     if action in LOCAL_ACTION_INPUTS:
         module_state, arguments = prepare_local_action(action, inputs, attempt_dir, state_dir)
@@ -329,7 +351,8 @@ def complete_attempt(future, attempt_dir, record, max_attempts):
     attempt["ended_at"] = now()
     attempt["artifacts"] = {}
     for name in ("inputs.json", "agent-result.json", "action-input.json", "action-input.txt", "stdout.log", "stderr.log",
-                 "tool/stdout.log", "tool/stderr.log", "trial/experiment/stdout.log", "trial/experiment/stderr.log",
+                 "tool/stdout.log", "tool/stderr.log", "tool/docker-cleanup.log",
+                 "trial/experiment/stdout.log", "trial/experiment/stderr.log",
                  "trial/evaluator/stdout.log", "trial/evaluator/stderr.log"):
         path = attempt_dir / name
         if path.is_file():

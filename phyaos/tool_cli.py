@@ -82,15 +82,15 @@ def run_tool_command(args):
             value = read_json(args.input, preserve_decimal=True)
             return discover_tools(factory.registry, args.task, value, allowed=args.allow)
         case "invoke":
-            from .tool_discovery import discover_tools, invoke_discovered_tool
+            from .tool_discovery import invoke_discovered_tool, require_current_tool_selection
 
             report = read_json(args.report)
             if not isinstance(report, dict) or report.get("status") != "matched":
                 raise ValueError("Invocation requires a discovery report with one selected release")
             value = read_json(args.input, preserve_decimal=True)
-            current = discover_tools(factory.registry, args.task, value, allowed=args.allow)
-            if current["status"] != "matched" or current["selected"] != report.get("selected"):
-                raise ValueError("The recorded selection does not match the unique current match for this task and input")
+            selected = require_current_tool_selection(
+                factory.registry, args.task, value, report.get("selected"), allowed=args.allow,
+            )
             return invoke_discovered_tool(
-                factory, current["selected"], value, allowed=args.allow, timeout=args.timeout,
+                factory, selected, value, allowed=args.allow, timeout=args.timeout,
             )

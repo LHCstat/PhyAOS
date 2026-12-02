@@ -27,6 +27,8 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 围栏标记为 `phyaos-plan`。计划包含 `schema_version`、`project` 和 `steps`，可给出 `parallelism` 和 `max_seconds`。动作通过 `after` 指定依赖。使用 `{"$step":"id","field":"name"}` 引用直接依赖的输出。`when` 可以用 `step`、`field` 和 `equals` 对已完成的依赖输出作条件判定。
 
+围栏内的 JSON 浮点字面量须保持原有十进制数值。例如，`125e-3` 与 `0.125` 等价，`1e-400` 会因解析后变成零而被拒绝。
+
 | 动作 | `inputs` |
 | --- | --- |
 | `reproduce` | `study`，当前注册 `fhs-2005` |
@@ -40,6 +42,8 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 | `skill-capture` | `name` 与内联失败证据 `evidence`，保存至本次尝试 |
 | `runtime-show` | 本地共享状态中的 `run_id` |
 | `tool-call` | 已发布的工具 `name`、固定 `version` 和 JSON `input`，需要本地 Docker |
+| `tool-discover` | 科研任务 `task`、JSON `input`、允许调用的版本对 `allowed` |
+| `tool-invoke` | 同一 `task`、`input` 和 `allowed`，以及匹配结果的 `selected`，需要步骤审批及本地 Docker |
 | `materials-check` | `checker` 取 `slurm-observations` 或 `wannier90-hr`，`input` 分别为已有的记账观测或哈密顿量文本 |
 | `autoresearch-score` | 冻结的 Python `source`、独立 `scorer`、含 `inputs` 与 `targets` 的 `cases`、`split` 及本地 Docker `image_id` |
 
@@ -50,6 +54,43 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 新任务从同一项目检索有来源的记忆，并保存检索快照。工作流完成后会把步骤结果摘要登记到项目记忆。审批和恢复会先核对计划、尝试文件与复现归档。 [共享记忆服务](MEMORY_SERVICE.md) · [后端能力](BACKEND_CAPABILITIES.md)
 
 材料检查的科学判定在 Wannier90 的 `output.status` 或 Slurm 的 `output.latest.status`。可在后续步骤按判定决定是否继续。`autoresearch-score` 要求步骤审批。候选和评分器在两个独立 Docker 容器中执行，候选只接收 `cases.inputs`，评分器接收完整用例。
+
+## 发现并调用已发布的工具
+
+`allowed` 使用 `[工具名, 版本号]` 对的 JSON 数组。`tool-discover` 从共享状态目录的本地注册表返回 `matched`、`ambiguous` 或 `no_match`。仅 `matched` 提供非空的 `selected`。下面的计划在发现步骤没有唯一匹配时跳过调用。
+
+```phyaos-plan
+{
+  "schema_version": 1,
+  "project": "coordination",
+  "steps": [
+    {
+      "id": "search",
+      "action": "tool-discover",
+      "inputs": {
+        "task": "periodic coordination",
+        "input": {"cell_lengths": [5, 5, 5], "positions": [[0, 0, 0], [4.8, 0, 0]], "cutoff": 0.5},
+        "allowed": [["periodic-coordination", 1]]
+      }
+    },
+    {
+      "id": "compute",
+      "action": "tool-invoke",
+      "after": ["search"],
+      "when": {"step": "search", "field": "status", "equals": "matched"},
+      "approval": true,
+      "inputs": {
+        "task": "periodic coordination",
+        "input": {"cell_lengths": [5, 5, 5], "positions": [[0, 0, 0], [4.8, 0, 0]], "cutoff": 0.5},
+        "allowed": [["periodic-coordination", 1]],
+        "selected": {"$step": "search", "field": "selected"}
+      }
+    }
+  ]
+}
+```
+
+已发布对应版本后使用 `phyaos research tools.md` 启动计划，检查发现记录，再用 `phyaos research tools.md --approve compute REVIEWER` 审批。执行前会用给定任务、输入和允许名单重新匹配，唯一匹配须与保存的选择一致。执行器还会复核该版本的登记摘要和审批证据，在已批准的隔离 Docker 镜像中运行，并在尝试目录内归档输入与日志。 [科研工具工厂](../README.md#科研工具工厂)
 
 ## 有调用额度的只读 Agent 步骤
 

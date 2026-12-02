@@ -192,7 +192,7 @@ def _steps(value):
 
 def _load_plan(payload: str) -> dict:
     try:
-        data = load_json(payload, unique_keys=True)
+        data = load_json(payload, unique_keys=True, preserve_decimal=True)
     except RecursionError as error:
         raise ValueError(f"Research plan JSON exceeds the {_MAX_DEPTH}-level nesting limit") from error
     except ValueError as error:

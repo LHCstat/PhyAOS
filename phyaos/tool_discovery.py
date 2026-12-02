@@ -100,6 +100,15 @@ def _keyword_match(release, tokens, value):
     return matched, None
 
 
+def require_current_tool_selection(registry: ToolRegistry, task: str, value, selected, *, allowed) -> dict:
+    """Require the stored selection to match the single current result for this task and input."""
+    current = discover_tools(registry, task, value, allowed=allowed)
+    if (current["status"] != "matched" or not isinstance(selected, dict)
+            or json_digest(current["selected"]) != json_digest(selected)):
+        raise ValueError("The recorded selection does not match the unique current match for this task and input")
+    return current["selected"]
+
+
 def invoke_discovered_tool(factory: ToolFactory, selected: dict, value, *, allowed,
                            timeout=30, deadline=None, cancel=None, logs=None) -> dict:
     """Recheck the operator allowlist and pinned selection before Tool Factory execution."""
