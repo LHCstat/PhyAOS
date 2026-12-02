@@ -35,6 +35,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 | `arena` | `specification`，内嵌或由依赖提供的假设竞争对象 |
 | `assert-equal` | `actual` 与 `expected`，可为 JSON 值 |
 | `backend-route` | `allowed` 后端列表、`required` 能力列表与 `permission`，输出候选顺序 |
+| `agent-run` | `prompt`、`required` 能力列表与 `backend`。`null` 选择符合许可的首个后端 |
 | `memory-recall` | 同一工作流的 `project`，以及字符串或 `null` 的 `query` |
 | `skill-capture` | `name` 与内联失败证据 `evidence`，保存至本次尝试 |
 | `runtime-show` | 本地共享状态中的 `run_id` |
@@ -42,10 +43,16 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 | `materials-check` | `checker` 取 `slurm-observations` 或 `wannier90-hr`，`input` 分别为已有的记账观测或哈密顿量文本 |
 | `autoresearch-score` | 冻结的 Python `source`、独立 `scorer`、含 `inputs` 与 `targets` 的 `cases`、`split` 及本地 Docker `image_id` |
 
-每步可设 `timeout`、`attempts` 和 `approval`。总墙钟从第一次执行开始，包含后续等待审批的时间，单步受到剩余总时间约束。工作流复用现有 CLI 和 Tool Factory 接口，在各次尝试记录输入、标准输出、错误与哈希。后端路由只计算候选，当前动作无需模型账户。
+每步可设 `timeout`、`attempts` 和 `approval`。总墙钟从第一次执行开始，包含后续等待审批的时间，单步受到剩余总时间约束。工作流复用现有 CLI 和 Tool Factory 接口，在各次尝试记录输入、标准输出、错误与哈希。后端路由只计算候选，Agent 执行通过单独的 `agent-run` 动作启用。
 
 仓库的 `.phyaos/runs/research` 默认保存计划、状态、Markdown 报告和执行产物。控制进程中途退出时，未持久化结果的步骤标为中断。确认原尝试已停止后，可用 `--retry-interrupted STEP` 使用剩余尝试次数。失败、跳过或中断的前置步骤会限制依赖步骤执行。保留各次尝试便于检查失败及恢复原因。
 
 新任务从同一项目检索有来源的记忆，并保存检索快照。工作流完成后会把步骤结果摘要登记到项目记忆。审批和恢复会先核对计划、尝试文件与复现归档。 [共享记忆服务](MEMORY_SERVICE.md) · [后端能力](BACKEND_CAPABILITIES.md)
 
 材料检查的科学判定在 Wannier90 的 `output.status` 或 Slurm 的 `output.latest.status`。可在后续步骤按判定决定是否继续。`autoresearch-score` 要求步骤审批。候选和评分器在两个独立 Docker 容器中执行，候选只接收 `cases.inputs`，评分器接收完整用例。
+
+## 有调用额度的只读 Agent 步骤
+
+`agent-run` 步骤须有 `approval: true`。首次运行和后续恢复需提供同一份许可，通过 `--agent-repo` 指定明确可对所选后端开放的本地仓库，通过 `--agent-commit` 指定完整提交 ID。每项 `--agent-backend` 按偏好顺序列出允许的后端，`--max-agent-invocations` 指定整个工作流的调用上限。查看报告链接的已解析审批请求后，使用 `--approve STEP REVIEWER`。允许有条件的适配器能力时使用 `--allow-conditional-agents`。仅在明确允许对外提供已归档项目上下文时加 `--include-agent-memory`。
+
+每次尝试在执行前持久化占用一个调用额度。输出不确定时保留额度，需确认原进程停止后才可显式重试。调用数由工作流限制，实际计费由提供商账户约束。状态目录包含解析后的提示、结果与证据，由操作者控制访问。

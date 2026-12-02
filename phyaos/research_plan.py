@@ -214,6 +214,16 @@ def _validated_plan(description: str, data: dict) -> dict:
     }
 
 
+def validate_execution_plan(plan: dict) -> dict:
+    """Apply the same contract when an already decoded plan enters the scheduler."""
+    if not isinstance(plan, dict) or not isinstance(plan.get("description"), str):
+        raise ValueError("Execution plan must be an object with a text description")
+    description = plan["description"]
+    _utf8(description)
+    data = {key: value for key, value in plan.items() if key != "description"}
+    return _validated_plan(description, _normalize_json(data))
+
+
 def parse_plan(markdown: str) -> dict:
     """Read one phyaos-plan fence and return a validated, normalized research plan."""
     description, payload = _split_document(markdown)

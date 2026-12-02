@@ -15,16 +15,21 @@ from time import monotonic, time
 from . import __version__
 from .autoresearch import evaluate_candidate, validate_labeled_cases
 from .backend_capabilities import backend_candidates
+from .backends import ADAPTERS
 from .experiment_runner import DockerRunner, load_json
+from .memory import nonempty
 from .memory_service import MemoryService
+from .research_agent import run_research_agent
 from .research_local_actions import LOCAL_ACTION_INPUTS, prepare_local_action
-from .runtime import execute, git, now, write_json
+from .research_plan import validate_execution_plan
+from .runtime import Runtime, execute, git, now, write_json
 from .science_reproduction import verify_archive
 from .science_plugins import slurm_observations
-from .skill_evolution import publish_lock
+from .skill_evolution import file_lock
 
 
 ACTIONS = {
+    "agent-run": {"prompt", "backend", "required"},
     "assert-equal": {"actual", "expected"},
     "backend-route": {"allowed", "required", "permission"},
     "reproduce": {"study"},
@@ -36,6 +41,8 @@ ACTIONS = {
     **LOCAL_ACTION_INPUTS,
 }
 FINISHED = {"succeeded", "skipped", "blocked", "failed", "interrupted"}
+AGENT_PERMIT_FIELDS = {"repo", "base_commit", "backends", "max_invocations", "include_memory", "allow_conditional"}
+MAX_AGENT_INVOCATIONS = 128
 
 
 def canonical(value):
@@ -88,6 +95,103 @@ def time_left(action, deadline):
     if remaining <= 0:
         raise subprocess.TimeoutExpired(action, 0)
     return remaining
+
+
+def normalize_agent_permit(permit):
+    if not isinstance(permit, dict) or permit.keys() != AGENT_PERMIT_FIELDS:
+        raise ValueError("Agent steps require an explicit operator permit")
+    repo, commit = permit["repo"], permit["base_commit"]
+    if not isinstance(repo, str) or not repo or "\0" in repo:
+        raise ValueError("The Agent operator permit needs a repository directory")
+    repo = Path(repo).resolve(strict=True)
+    if not repo.is_dir():
+        raise ValueError("The Agent operator permit needs a repository directory")
+    if not isinstance(commit, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit):
+        raise ValueError("The Agent operator permit needs a full Git commit ID")
+    backends = permit["backends"]
+    if (not isinstance(backends, list) or not backends
+            or any(not isinstance(name, str) or name not in ADAPTERS for name in backends)
+            or len(set(backends)) != len(backends)):
+        raise ValueError("The Agent operator permit needs an ordered list of distinct registered backends")
+    limit = permit["max_invocations"]
+    if type(limit) is not int or not 1 <= limit <= MAX_AGENT_INVOCATIONS:
+        raise ValueError(f"Agent invocations must be an integer between 1 and {MAX_AGENT_INVOCATIONS}")
+    if any(type(permit[name]) is not bool for name in ("include_memory", "allow_conditional")):
+        raise ValueError("Agent permit switches must be Boolean")
+    return {**permit, "repo": str(repo), "backends": list(backends)}
+
+
+def agent_request_file(identifier):
+    return Path("agent-approvals") / f"step-{identifier}.json"
+
+
+def prepare_agent_request(inputs, permit, state, identifier, run_dir):
+    nonempty(inputs["prompt"], "Agent prompt")
+    required = inputs["required"]
+    if not isinstance(required, list) or any(not isinstance(name, str) for name in required):
+        raise ValueError("Agent required capabilities must be an array of names")
+    candidates = backend_candidates(required, allowed=permit["backends"],
+                                    allow_conditional=permit["allow_conditional"])
+    selected = inputs["backend"]
+    if selected is None and candidates:
+        selected = candidates[0]
+    if selected not in candidates:
+        raise ValueError("No permitted backend meets the Agent step's capability requirements")
+    memory_sha256 = state["memory_context_sha256"] if permit["include_memory"] else None
+    request = {"backend": selected, "inputs": inputs, "permission": "read-only",
+               "memory_context_sha256": memory_sha256}
+    record = state["steps"][identifier]
+    request_path = run_dir / agent_request_file(identifier)
+    if request_path.resolve() != request_path:
+        raise ValueError("Agent approval request path must stay inside its workflow directory")
+    if "agent_request_sha256" in record:
+        if digest(request) != record["agent_request_sha256"]:
+            raise ValueError("Agent arguments have changed since the approval request was recorded")
+    else:
+        request_path.parent.mkdir(exist_ok=True)
+        write_json(request_path, request)
+        record["agent_request_sha256"] = digest(request)
+    return request
+
+
+class AgentAttemptError(RuntimeError):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def run_agent_action(request, permit, attempt_dir, run_dir, deadline, cancel):
+    attempt_dir.mkdir(parents=True)
+    inputs = request["inputs"]
+    write_json(attempt_dir / "inputs.json", inputs)
+    memory = None
+    if permit["include_memory"]:
+        data = (run_dir / "memory-context.json").read_bytes()
+        if sha256(data).hexdigest() != request["memory_context_sha256"]:
+            raise ValueError("Agent memory context changed after approval")
+        memory = load_json(data.decode("utf-8"), unique_keys=True)["markdown"]
+    remaining = time_left("agent-run", deadline)
+    if cancel.is_set():
+        raise KeyboardInterrupt
+    try:
+        result = run_research_agent(
+            Runtime(attempt_dir / "agent"), prompt=inputs["prompt"], repo=Path(permit["repo"]),
+            base_commit=permit["base_commit"], allowed_backends=permit["backends"],
+            required_capabilities=inputs["required"], backend=request["backend"], permission="read-only",
+            timeout_seconds=remaining, deadline=monotonic() + remaining, cancel=cancel,
+            allow_conditional=permit["allow_conditional"], include_memory=permit["include_memory"],
+            memory_snapshot=memory,
+        )
+        write_json(attempt_dir / "agent-result.json", result)
+        status = result["status"]
+    except Exception as error:
+        raise AgentAttemptError("interrupted", "Agent attempt did not reach an archived outcome") from error
+    if status != "succeeded":
+        status = status if status in {"failed", "unavailable", "interrupted", "timed_out"} else "interrupted"
+        raise AgentAttemptError(status, result.get("error") or f"Agent attempt returned {status}")
+    if deadline <= time():
+        raise AgentAttemptError("timed_out", "Agent result arrived after the workflow deadline")
+    return result
 
 
 def run_action(action, inputs, attempt_dir, run_dir, deadline, cancel, state_dir):
@@ -198,19 +302,23 @@ def complete_attempt(future, attempt_dir, record, max_attempts):
         output = future.result()
     except (Exception, KeyboardInterrupt) as error:
         attempt["error"] = str(error) or type(error).__name__
-        timeout_errors = (TimeoutError, subprocess.TimeoutExpired)
-        timed_out = isinstance(error, timeout_errors) or isinstance(error.__cause__, timeout_errors)
-        attempt["status"] = ("interrupted" if isinstance(error, KeyboardInterrupt) else
-                             "timed_out" if timed_out else "failed")
-        retry = attempt["status"] != "interrupted" and len(record["attempts"]) < max_attempts
-        record["status"] = "pending" if retry else ("interrupted" if attempt["status"] == "interrupted" else "failed")
+        if isinstance(error, AgentAttemptError):
+            attempt["status"] = error.status
+            uncertain = error.status in {"interrupted", "timed_out"}
+        else:
+            timeout_errors = (TimeoutError, subprocess.TimeoutExpired)
+            timed_out = isinstance(error, timeout_errors) or isinstance(error.__cause__, timeout_errors)
+            uncertain = isinstance(error, KeyboardInterrupt)
+            attempt["status"] = "interrupted" if uncertain else "timed_out" if timed_out else "failed"
+        retry = not uncertain and len(record["attempts"]) < max_attempts
+        record["status"] = "pending" if retry else "interrupted" if uncertain else "failed"
     else:
         record["output"] = output
         attempt["output_sha256"] = digest(output)
         record["status"] = attempt["status"] = "succeeded"
     attempt["ended_at"] = now()
     attempt["artifacts"] = {}
-    for name in ("inputs.json", "action-input.json", "action-input.txt", "stdout.log", "stderr.log",
+    for name in ("inputs.json", "agent-result.json", "action-input.json", "action-input.txt", "stdout.log", "stderr.log",
                  "tool/stdout.log", "tool/stderr.log", "trial/experiment/stdout.log", "trial/experiment/stderr.log",
                  "trial/evaluator/stdout.log", "trial/evaluator/stderr.log"):
         path = attempt_dir / name
@@ -228,8 +336,22 @@ def check_resume_evidence(state, run_dir, specs):
         raise ValueError("Workflow checkpoint predates the project-memory evidence format")
     if not memory.is_file() or not memory.resolve().is_relative_to(run_dir) or path_digest(memory) != expected_context:
         raise ValueError("Recalled project context is missing or changed")
+    if "agent_permit" in state:
+        reserved = [attempt.get("agent_reservation")
+                    for identifier, row in state["steps"].items() if specs[identifier]["action"] == "agent-run"
+                    for attempt in row["attempts"]]
+        count = state.get("agent_reservations")
+        if (type(count) is not int or not 0 <= count <= state["agent_permit"]["max_invocations"]
+                or any(type(number) is not int for number in reserved)
+                or sorted(reserved) != list(range(1, count + 1))):
+            raise ValueError("Stored Agent reservation ledger is inconsistent")
     checked_archives = set()
     for identifier, row in state["steps"].items():
+        if "agent_request_sha256" in row:
+            request = run_dir / agent_request_file(identifier)
+            if (not request.resolve().is_relative_to(run_dir) or not request.is_file()
+                    or digest(load_json(request.read_text(encoding="utf-8"), unique_keys=True)) != row["agent_request_sha256"]):
+                raise ValueError(f"Stored approval request for step {identifier!r} is missing or changed")
         for attempt in row["attempts"]:
             for name, expected in attempt.get("artifacts", {}).items():
                 path = run_dir / attempt["directory"] / name
@@ -271,7 +393,13 @@ def render_report(state):
     for identifier, row in state["steps"].items():
         links = [f"[{number}]({attempt['directory']}/inputs.json)" if "inputs.json" in attempt.get("artifacts", {})
                  else str(number) for number, attempt in enumerate(row["attempts"], 1)]
-        lines.append(f"| `{identifier}` | {row['status']} | {', '.join(links)} |")
+        status = row["status"]
+        if status == "waiting_approval" and "agent_request_sha256" in row:
+            status = f"[waiting_approval]({agent_request_file(identifier).as_posix()})"
+        lines.append(f"| `{identifier}` | {status} | {', '.join(links)} |")
+    if "agent_permit" in state:
+        lines.extend(("", f"Agent invocation reservations **{state['agent_reservations']}** / "
+                          f"**{state['agent_permit']['max_invocations']}**"))
     lines.extend(("", "[Frozen plan](plan.json) · [State and evidence](state.json) · [Recalled project context](memory-context.json)", ""))
     return "\n".join(lines)
 
@@ -281,24 +409,41 @@ class ResearchWorkflow:
         self.state_dir = state_dir.resolve()
         self.root = self.state_dir / "research"
 
-    def run(self, plan, *, approve=None, retry_interrupted=None):
+    def run(self, plan, *, approve=None, retry_interrupted=None, agent_permit=None):
+        plan = validate_execution_plan(plan)
+        has_agent = False
         for step in plan["steps"]:
             if ACTIONS.get(step["action"]) != step["inputs"].keys():
                 raise ValueError(f"Step {step['id']!r} has an unregistered action or unexpected inputs")
             if step["action"] == "autoresearch-score" and not step["approval"]:
                 raise ValueError(f"Step {step['id']!r} requires approval before evaluating candidate software")
+            if step["action"] == "agent-run":
+                if step["approval"] is not True:
+                    raise ValueError(f"Agent step {step['id']!r} requires explicit approval")
+                has_agent = True
+        if has_agent:
+            agent_permit = normalize_agent_permit(agent_permit)
+        elif agent_permit is not None:
+            raise ValueError("The Agent operator permit requires at least one agent-run step")
         plan_sha256 = digest(plan)
         # Keep nested science archives below the Windows CreateProcess path limit.
         run_id = plan_sha256[:20]
         run_dir = self.root / run_id
+        if run_dir.resolve() != run_dir:
+            raise ValueError("Workflow run directory cannot resolve through a link")
         run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         checkpoint = run_dir / "state.json"
+        lock = run_dir / "state.lock"
+        if any(path.resolve() != path for path in (checkpoint, lock)):
+            raise ValueError("Workflow state and lock paths must stay inside their run directory")
         specs = {step["id"]: step for step in plan["steps"]}
-        with publish_lock(checkpoint):
+        with file_lock(lock, record="Research workflow"):
             if checkpoint.exists():
                 state = load_json(checkpoint.read_text(encoding="utf-8"), unique_keys=True)
                 if state["engine_version"] != __version__ or state["plan_sha256"] != plan_sha256:
                     raise ValueError("Workflow state belongs to a different plan or installed PhyAOS version")
+                if state.get("agent_permit") != agent_permit:
+                    raise ValueError("Agent operator permit differs from the frozen workflow permit")
                 check_resume_evidence(state, run_dir, specs)
             else:
                 write_json(run_dir / "plan.json", plan)
@@ -312,6 +457,8 @@ class ResearchWorkflow:
                          "project": plan["project"], "directory": str(run_dir), "status": "pending",
                          "deadline_unix": None, "steps": {step["id"]: {"status": "pending", "attempts": []}
                                                         for step in plan["steps"]}}
+                if has_agent:
+                    state.update(agent_permit=agent_permit, agent_reservations=0)
                 write_json(checkpoint, state)
             records = state["steps"]
             for record in records.values():
@@ -349,6 +496,7 @@ class ResearchWorkflow:
 
     def _drive(self, state, specs, plan, run_dir, checkpoint):
         records = state["steps"]
+        permit = state.get("agent_permit")
         active = {}
         cancel = Event()
         with ThreadPoolExecutor(max_workers=plan["parallelism"]) as pool:
@@ -369,6 +517,7 @@ class ResearchWorkflow:
                         if any(status != "succeeded" for status in statuses):
                             continue
                         changed = True
+                        agent_request = None
                         try:
                             condition = spec.get("when")
                             if condition:
@@ -379,6 +528,8 @@ class ResearchWorkflow:
                             inputs = resolve_inputs(spec["inputs"], records)
                             if spec["action"] == "memory-recall" and inputs["project"] != plan["project"]:
                                 raise ValueError("Workflow memory recall is limited to its own project")
+                            if spec["action"] == "agent-run":
+                                agent_request = prepare_agent_request(inputs, permit, state, identifier, run_dir)
                         except ValueError as error:
                             record.update(status="failed", error=str(error))
                             continue
@@ -391,14 +542,28 @@ class ResearchWorkflow:
                         if state["deadline_unix"] <= current:
                             record.update(status="failed", error="Workflow wall-clock budget exhausted")
                             continue
+                        if agent_request is not None and state["agent_reservations"] >= permit["max_invocations"]:
+                            record.update(status="failed", error="Workflow Agent invocation budget exhausted")
+                            continue
                         relative = Path("steps") / str(step_number) / str(len(record["attempts"]) + 1)
-                        record["attempts"].append({"status": "running", "started_at": now(),
-                                                   "input_sha256": digest(inputs), "directory": relative.as_posix()})
+                        attempt_dir = run_dir / relative
+                        if attempt_dir.resolve() != attempt_dir:
+                            record.update(status="failed", error="Workflow attempt path must stay inside its run directory")
+                            continue
+                        attempt = {"status": "running", "started_at": now(), "input_sha256": digest(inputs),
+                                   "directory": relative.as_posix()}
+                        if agent_request is not None:
+                            state["agent_reservations"] += 1
+                            attempt.update(agent_reservation=state["agent_reservations"], backend=agent_request["backend"])
+                        record["attempts"].append(attempt)
                         record["status"] = "running"
                         write_json(checkpoint, state)
-                        attempt_dir = run_dir / relative
-                        job = pool.submit(run_action, spec["action"], inputs, attempt_dir, run_dir,
-                                          min(state["deadline_unix"], current + spec["timeout"]), cancel, self.state_dir)
+                        deadline = min(state["deadline_unix"], current + spec["timeout"])
+                        if agent_request is None:
+                            job = pool.submit(run_action, spec["action"], inputs, attempt_dir, run_dir,
+                                              deadline, cancel, self.state_dir)
+                        else:
+                            job = pool.submit(run_agent_action, agent_request, permit, attempt_dir, run_dir, deadline, cancel)
                         active[job] = identifier, attempt_dir
                     if not active:
                         if changed:

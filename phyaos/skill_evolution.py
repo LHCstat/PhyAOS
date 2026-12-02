@@ -127,10 +127,14 @@ def evaluate_split(scorer: bytes, baseline: str, candidate: str, cases: list, id
     return results
 
 
-@contextmanager
 def publish_lock(path: Path, *, blocking: bool = False):
     key = digest(os.path.normcase(str(path.resolve())).encode("utf-8"))
     lock_path = Path(gettempdir()) / f"phyaos-skill-{key}.lock"
+    return file_lock(lock_path, blocking=blocking, record="Skill record")
+
+
+@contextmanager
+def file_lock(lock_path: Path, *, blocking: bool = False, record: str = "Record"):
     with lock_path.open("a+b") as stream:
         stream.seek(0)
         try:
@@ -144,7 +148,7 @@ def publish_lock(path: Path, *, blocking: bool = False):
                 flags = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
                 fcntl.flock(stream.fileno(), flags)
         except OSError as error:
-            raise OSError("Skill record is locked by another process") from error
+            raise OSError(f"{record} is locked by another process") from error
         yield
 
 
