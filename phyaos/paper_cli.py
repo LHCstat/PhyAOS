@@ -11,11 +11,14 @@ def add_paper_commands(commands):
     freeze = actions.add_parser("freeze", help="freeze a local paper source manifest")
     verify = actions.add_parser("verify", help="verify a frozen paper source manifest")
     extract = actions.add_parser("extract", help="extract local text from a frozen paper manifest")
-    for action in (freeze, verify, extract):
+    claims = actions.add_parser("freeze-claims", help="bind proposed annotations to verified source spans")
+    for action in (freeze, verify, extract, claims):
         action.add_argument("manifest", type=Path)
         action.add_argument("--root", required=True, type=Path)
     for action in (verify, extract):
         action.add_argument("--sha256", help="independently recorded frozen manifest SHA-256")
+    claims.add_argument("annotations", type=Path)
+    claims.add_argument("--sha256", required=True, help="independently recorded frozen manifest SHA-256")
     rubric = actions.add_parser("freeze-rubric", help="freeze quantitative criteria for a paper")
     rubric.add_argument("rubric", type=Path)
     assess = actions.add_parser("assess", help="score measurements against an independently pinned rubric")
@@ -51,3 +54,8 @@ def run_paper_command(args):
             from .paper_text import extract_paper_text
 
             return extract_paper_text(manifest, args.root, expected_sha256=args.sha256)
+        case "freeze-claims":
+            from .paper_claims import freeze_paper_claims
+
+            annotations = load_json(args.annotations.read_text(encoding="utf-8-sig"), unique_keys=True)
+            return freeze_paper_claims(manifest, args.root, annotations, expected_manifest_sha256=args.sha256)

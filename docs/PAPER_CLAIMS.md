@@ -2,6 +2,10 @@
 
 `freeze_paper_claims` 将研究者或 Agent 提供的主张、原文位置和目标选择绑定到已冻结的论文来源清单。输入是本地来源根目录、冻结清单、结构化标注以及独立保存的清单 SHA-256。调用会复验来源并重新提取可引用的正文和补充材料。 [论文来源与提取](PAPER_INTAKE.md)
 
+```sh
+python -m phyaos paper freeze-claims frozen-sources.json annotations.json --root local-study-evidence --sha256 PINNED_MANIFEST_SHA256
+```
+
 ```python
 from phyaos.paper_claims import freeze_paper_claims
 

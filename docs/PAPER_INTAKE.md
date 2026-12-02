@@ -60,4 +60,4 @@ report = extract_paper_text(snapshot, root, expected_sha256=pin)
 
 支持 UTF-8 `.txt`、`.md`、`.markdown` 和 PDF。文本文件以一个文本块呈现。PDF 使用本机安装的 pypdf 提取文本层，并记录实际解析器版本和从 1 开始的物理页序号。空白或无文本层的页保留 `blank` 状态。文件级状态还包括 `encrypted`、`invalid`、`unsupported` 和 `dependency_unavailable`。混合结果可报告 `partial` 或 `unavailable`，具体状态保留在各文件或页中。 [pypdf 文本提取文档](https://pypdf.readthedocs.io/en/stable/user/extract-text.html)
 
-无效页树会保留文件级错误。页树有效而某页无法提取时，报告保留该页原有序号和其他页的结果。其余来源仍会继续处理。当前范围为本地取证和文本层提取。远程材料取得、扫描页 OCR、公式结构化与科学结果验收由各自的后续流程处理。 [论文量化评估](PAPER_EVALUATION.md)
+无效页树会保留文件级错误。页树有效而某页无法提取时，报告保留该页原有序号和其他页的结果。其余来源仍会继续处理。当前范围为本地取证和文本层提取。扫描页 OCR 与公式结构化仍待接入。 [论文主张与复现目标](PAPER_CLAIMS.md) · [论文量化评估](PAPER_EVALUATION.md)

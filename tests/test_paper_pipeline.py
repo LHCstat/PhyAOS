@@ -23,7 +23,7 @@ class PaperPipelineTests(TestCase):
         self.assertEqual(result.returncode, expected, result.stderr)
         return json.loads(result.stdout) if expected == 0 else result.stderr
 
-    def test_frozen_sources_and_rubric_bind_local_text_and_assessment(self):
+    def test_frozen_sources_bind_claims_and_quantitative_assessment(self):
         (self.root / "study.txt").write_text("Synthetic reference study\n", encoding="utf-8")
         manifest = self.write_json("sources.json", {"schema_version": 1, "sources": [
             {"id": "primary", "role": "manuscript", "path": "study.txt"},
@@ -33,6 +33,15 @@ class PaperPipelineTests(TestCase):
         paper_pin = sources["manifest_sha256"]
         extracted = self.cli("extract", frozen_sources, "--root", self.root, "--sha256", paper_pin)
         self.assertEqual(extracted["sources"][0]["documents"][0]["pages"][0]["text"], "Synthetic reference study\n")
+        annotations = self.write_json("annotations.json", {"schema_version": 1, "selected_target_ids": ["energy"],
+            "claims": [{"id": "energy", "kind": "result", "summary": "Proposed energy benchmark.",
+                        "spans": [{"source_id": "primary", "document_path": "study.txt", "ordinal": 1,
+                                   "start": 0, "end": 9, "excerpt": "Synthetic"}]}]})
+        claims = self.cli("freeze-claims", frozen_sources, annotations, "--root", self.root, "--sha256", paper_pin)
+        self.assertEqual(claims["manifest_sha256"], paper_pin)
+        self.assertEqual(claims["selected_target_ids"], ["energy"])
+        self.assertEqual(claims["claims"][0]["status"], "proposed")
+        self.assertEqual(claims["claims"][0]["spans"][0]["excerpt"], "Synthetic")
         rubric = self.write_json("rubric.json", {"schema_version": 1, "paper_manifest_sha256": paper_pin,
             "metrics": [{"id": "energy", "required": True, "unit": "eV", "target": 0,
                          "absolute_tolerance": 0}]})
