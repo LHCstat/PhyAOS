@@ -1,0 +1,53 @@
+# PhyBench 离线对照契约
+
+`phyaos.phybench` 可读取任意科研 Agent 执行器和独立评分器生成的记录。`freeze_manifest(manifest)` 先冻结实验条件，`compare_results(frozen, results)` 随后汇总配对结果。两者接收 JSON 兼容的 Python 数据并返回字典。
+
+## 冻结实验
+
+v1 清单可以用以下合成场景查看字段形状。
+
+```json
+{
+  "schema_version": 1,
+  "evidence_kind": "fixture",
+  "baseline": "native",
+  "controls": {
+    "model": "provider-model-id",
+    "model_version": "pinned-version",
+    "permissions": ["read-workspace"],
+    "budget": {"seconds": 120, "tokens": 2000, "cost_usd": 0.25}
+  },
+  "arms": [
+    {"id": "native", "features": []},
+    {"id": "with-memory", "features": ["memory"]},
+    {"id": "without-memory", "features": ["skills", "autoresearch"]}
+  ],
+  "tasks": [{
+    "id": "two-level-system",
+    "category": "quantum-mechanics",
+    "seeds": [10, 11],
+    "input": {"parameters": {"coupling": 1}},
+    "rubric": {"evaluator": "pinned-evaluator-id", "tolerance": 0.000001}
+  }]
+}
+```
+
+共享控制字段记录准确的模型版本、工具权限及每次运行的时间、Token 和美元额度。每个对照组都执行同一任务和种子组合。可给每个组设置实际启用的模块列表，并指定原生 Agent 或完整框架作为对照组。`CATEGORIES` 导出 P2-08 的十二项任务类别。`evidence_kind` 使用 `fixture` 或 `observed`，由记录者声明。
+
+`freeze_manifest` 对组、任务、权限、模块和种子排序，拒绝重复 ID 和种子。任务输入及评分规则中的数组保留顺序。此函数返回规范化的 `manifest`、`manifest_sha256`、`controls_sha256` 以及每项任务的 `task_digests`。摘要使用按键排序的 ASCII JSON 和 SHA-256。将冻结清单存档。评分器、版本和评分数据可由清单持有者按实验设计单独提供给评价端。
+
+## 结果记录
+
+每条记录包含 `arm`、`task`、`seed`、`status`、`metrics`、`evidence_sha256`，以及和冻结清单一致的 `manifest_sha256`、`controls_sha256`、`input_sha256`、`rubric_sha256`。`evidence_sha256` 指向执行器或评分器保存的证据。比较函数核对摘要字段，外部证据由记录者随报告保存。出现不同的控制、评分规则、实验输入，或重复和未计划的结果时，报告生成会报错。
+
+- `status` 可为 `completed`、`failed`、`timed_out`、`interrupted` 或 `blocked`。未完成记录附 `failure_reason`。没有结果记录的预期组、任务和种子在报告中显示为 `missing`。
+- 完成记录提供归一化到 0–1 的 `correctness`、`reliability`、`reproducibility`。可加入相同量纲的 `recovery` 和 `continuity`。
+- `elapsed_seconds`、`tokens`、`cost_usd`、`human_interventions` 可缺省或为 `null`。已知零成本使用 `0`。
+
+## 解读报告
+
+报告保留全部计划配对，以及每次运行的状态、失败原因和证据摘要。完成率使用计划或观察次数作为分母，分别提供两个字段。用于质量比较的记录须完成且无已知超额。每条记录还列出违反的额度和未测量的额度项。预算完整性可用 `over_budget_repeats` 与 `budget_unverified_repeats` 检查。
+
+质量指标只在两个同任务、同种子的完成记录均满足条件时计算配对差异。资源消耗使用两端均有测量的结果，包含已观察到的失败。每项差异给出配对数、均值、最小值、最大值及样本标准差。单个配对保留描述性统计，样本标准差为 `null`。报告按组保留已知费用总额与未知费用数。没有费用测量时总额为 `null`。
+
+`comparisons` 保留每个组相对冻结对照组的逐配对差异及退步项。质量和完成度分数降低、资源消耗增加均列入退步。合成清单用于校验契约和计算规则。真实效果取决于执行器证据、独立评分及实际实验设计。
