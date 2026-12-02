@@ -122,9 +122,14 @@ class ToolFactory:
         return self.registry.publish(draft_id, evaluation_id, reviewer, permission)
 
     def call(self, name, input, *, version=None, timeout=30, deadline=None, cancel=None, logs=None):
+        return self._call(name, input, version=version, timeout=timeout, deadline=deadline, cancel=cancel, logs=logs)
+
+    def _call(self, name, input, *, version, timeout, deadline, cancel, logs, verify_release=None):
         end = end_time(timeout)
         remaining = partial(remaining_time, timeout, end if deadline is None else min(end, deadline))
         release, source = self.registry.get_tool(name, version)
+        if verify_release is not None:
+            verify_release(release)
         manifest = release["manifest"]
         validate_value(manifest["input_schema"], input, "Tool input")
         image_id = release["evaluation"]["image_id"]

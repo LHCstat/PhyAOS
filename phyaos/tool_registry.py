@@ -106,9 +106,42 @@ def _metadata(row: sqlite3.Row) -> dict:
 def _release_metadata(row: sqlite3.Row) -> dict:
     metadata = _metadata(row)
     report = json.loads(metadata["evaluation"])
+    if not isinstance(report, dict) or not {"image_id", "cases_sha256"} <= report.keys():
+        raise ValueError("Published tool has invalid evaluation evidence")
     metadata.update(status="published", evaluation=report, image_id=report["image_id"],
                     cases_sha256=report["cases_sha256"])
     return metadata
+
+
+def _validate_release_snapshot(release: dict, source: bytes) -> None:
+    report = release["evaluation"]
+    if (not release.pop("approval_matches") or release["permission"] != TOOL_PERMISSION
+            or report.get("status") != "qualified" or report.get("draft_id") != release["draft_id"]
+            or report.get("evaluation_id") != release["evaluation_id"]):
+        raise ValueError("Published tool approval does not match its evaluation")
+
+    if not isinstance(source, bytes) or not source:
+        raise ValueError("Published tool source must be nonempty bytes")
+    source_digest = sha256(source).hexdigest()
+    if source_digest != release["source_sha256"] or source_digest != report.get("source_sha256"):
+        raise ValueError("Published tool source does not match the approved SHA-256")
+
+    manifest = release["manifest"]
+    contract_digest = sha256(_json(manifest).encode("utf-8")).hexdigest()
+    if contract_digest != release["contract_sha256"] or contract_digest != report.get("contract_sha256"):
+        raise ValueError("Published tool manifest does not match the approved SHA-256")
+    if (not isinstance(manifest, dict) or manifest.get("name") != release["name"]
+            or manifest.get("permissions") != [TOOL_PERMISSION]
+            or not {"input_schema", "output_schema"} <= manifest.keys()):
+        raise ValueError("Published tool manifest does not match its release")
+    schemas = _json([manifest["input_schema"], manifest["output_schema"]])
+    if sha256(schemas.encode("utf-8")).hexdigest() != release["schema_sha256"]:
+        raise ValueError("Published tool manifest schemas do not match the approved SHA-256")
+
+    for field, pattern in (("image_id", IMAGE_ID), ("cases_sha256", SHA256)):
+        value = release[field]
+        if not isinstance(value, str) or not pattern.fullmatch(value):
+            raise ValueError(f"Published tool evaluation {field} must be an immutable SHA-256 digest")
 
 
 def _validate_report(report: dict, draft: sqlite3.Row) -> None:
@@ -240,13 +273,18 @@ class ToolRegistry:
             raise ValueError("Tool version must be a positive integer")
         with self._connection() as conn:
             row = conn.execute(f"""
-                SELECT {RELEASE_COLUMNS}, d.source {RELEASE_FROM}
+                SELECT {RELEASE_COLUMNS}, d.source,
+                       (r.source_sha256 = d.source_sha256 AND r.schema_sha256 = d.schema_sha256
+                        AND e.draft_id = r.draft_id AND e.status = 'qualified') AS approval_matches
+                {RELEASE_FROM}
                 WHERE r.name=? AND (? IS NULL OR r.version=?)
                 ORDER BY r.version DESC LIMIT 1
             """, (name, version, version)).fetchone()
             if row is None:
                 raise ValueError(f"Unknown published tool or version for {name!r}")
-            return _release_metadata(row), row["source"]
+            release, source = _release_metadata(row), row["source"]
+            _validate_release_snapshot(release, source)
+            return release, source
 
     def list_tools(self, query: str | None = None) -> list[dict]:
         if query is not None and (not isinstance(query, str) or "\0" in query):

@@ -1,7 +1,10 @@
 """Exercise the published catalog and exact-version discovery with local fixtures."""
 
+from contextlib import closing
 from importlib.util import find_spec
+import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -104,7 +107,8 @@ class ToolDiscoveryTests(unittest.TestCase):
         self.publish("distance", "Compute a newer vacancy distance.")
 
         runner = SimpleNamespace(image_id=IMAGE)
-        with (patch("phyaos.tool_factory.DockerRunner.resolve", return_value=runner) as resolve,
+        with (patch.object(self.factory.registry, "get_tool", wraps=self.factory.registry.get_tool) as read_release,
+              patch("phyaos.tool_factory.DockerRunner.resolve", return_value=runner) as resolve,
               patch("phyaos.tool_factory.run_program", side_effect=[(4, 0.01), ("incorrect type", 0.01)]) as execute):
             result = invoke_discovered_tool(self.factory, selection, 2, allowed=allowed)
             self.assertEqual({key: result[key] for key in ("name", "version", "output")},
@@ -113,6 +117,35 @@ class ToolDiscoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Tool output"):
                 invoke_discovered_tool(self.factory, selection, 2, allowed=allowed)
         self.assertEqual([call.args[0] for call in resolve.call_args_list], [IMAGE, IMAGE])
+        self.assertEqual([call.args for call in read_release.call_args_list], [("distance", 1), ("distance", 1)])
+
+    def test_rejects_inconsistent_published_source_or_manifest_for_both_call_paths(self):
+        from phyaos.tool_discovery import discover_tools, invoke_discovered_tool
+
+        for field in ("source", "manifest"):
+            with self.subTest(field=field):
+                name = f"distance-{field}"
+                release, _ = self.publish(name, "Compute vacancy distance.")
+                allowed = [(name, 1)]
+                selected = discover_tools(self.factory.registry, "vacancy distance", 2, allowed=allowed)["selected"]
+                with closing(sqlite3.connect(self.factory.registry.database)) as connection, connection:
+                    if field == "source":
+                        connection.execute("UPDATE drafts SET source=? WHERE id=?",
+                                           (b"# mismatched fixture bytes\n", release["draft_id"]))
+                    else:
+                        manifest = {**release["manifest"], "input_schema": {"type": "number", "minimum": -3}}
+                        connection.execute("UPDATE drafts SET manifest=? WHERE id=?",
+                                           (json.dumps(manifest), release["draft_id"]))
+
+                runner = SimpleNamespace(image_id=IMAGE)
+                with (patch("phyaos.tool_factory.DockerRunner.resolve", return_value=runner) as resolve,
+                      patch("phyaos.tool_factory.run_program", return_value=(4, 0.01)) as execute):
+                    with self.assertRaisesRegex(ValueError, field):
+                        invoke_discovered_tool(self.factory, selected, 2, allowed=allowed)
+                    with self.assertRaisesRegex(ValueError, field):
+                        self.factory.call(name, 2, version=1)
+                resolve.assert_not_called()
+                execute.assert_not_called()
 
     def test_rejects_changed_scope_input_and_release_identity_before_docker(self):
         from phyaos.tool_discovery import discover_tools, invoke_discovered_tool

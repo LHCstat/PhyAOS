@@ -112,7 +112,11 @@ def invoke_discovered_tool(factory: ToolFactory, selected: dict, value, *, allow
     value = deepcopy(value)
     if json_digest(value) != selected["input_sha256"]:
         raise ValueError("Invocation input does not match the discovered input")
-    release, _ = factory.registry.get_tool(name, version)
-    if not _approved(release) or _receipt(release) != {field: selected[field] for field in RELEASE_FIELDS}:
-        raise ValueError("The pinned release evidence does not match the published tool")
-    return factory.call(name, value, version=version, timeout=timeout, deadline=deadline, cancel=cancel, logs=logs)
+    expected_release = {field: selected[field] for field in RELEASE_FIELDS}
+
+    def verify_release(release):
+        if not _approved(release) or _receipt(release) != expected_release:
+            raise ValueError("The pinned release evidence does not match the published tool")
+
+    return factory._call(name, value, version=version, timeout=timeout, deadline=deadline,
+                         cancel=cancel, logs=logs, verify_release=verify_release)
