@@ -1,4 +1,4 @@
-"""Parse the explicit, backend-independent contract in a research task."""
+"""Freeze an explicit plan or a supported offline research goal."""
 
 from graphlib import CycleError, TopologicalSorter
 import re
@@ -7,6 +7,15 @@ from .experiment_runner import load_json
 
 
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+_FHS_GOAL = re.compile(
+    r"(?:#{1,6}[ \t]+)?(?:"
+    r"(?:please[ \t]+)?reproduce(?:[ \t]+and[ \t]+verify)?[ \t]+(?:the[ \t]+)?FHS[ \t-]+2005"
+    r"(?:[ \t]+(?:paper|study))?(?:[ \t]+and[ \t]+verify(?:[ \t]+the[ \t]+archive)?)?"
+    r"|请?[ \t]*(?:复现|复算)(?:并[ \t]*(?:验证|验算|校验))?[ \t]*FHS[ \t-]+2005"
+    r"(?:[ \t]*论文)?(?:[ \t]*并[ \t]*(?:验证|验算|校验)(?:[ \t]*归档)?)?"
+    r")[ \t]*[.!。！]?",
+    re.IGNORECASE | re.ASCII,
+)
 _IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]{0,62}")
 _MAX_BYTES = 1 << 20
 _MAX_DEPTH = 32
@@ -27,8 +36,13 @@ def _utf8(value: str) -> bytes:
         raise ValueError("Research plans must contain valid Unicode") from error
 
 
-def _split_document(markdown: str) -> tuple[str, str]:
-    lines = markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+def _split_document(markdown: str) -> tuple[str, str | None]:
+    if not isinstance(markdown, str):
+        raise ValueError("Research task must be Markdown text")
+    if len(markdown) > _MAX_BYTES or len(_utf8(markdown)) > _MAX_BYTES:
+        raise ValueError(f"Research task exceeds the {_MAX_BYTES}-byte size limit")
+    normalized = markdown.replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.split("\n")
     fence = None
     span = None
     for position, line in enumerate(lines):
@@ -51,7 +65,7 @@ def _split_document(markdown: str) -> tuple[str, str]:
     if fence is not None and fence[2]:
         raise ValueError("Unclosed phyaos-plan fence")
     if span is None:
-        raise ValueError("Provide exactly one fenced phyaos-plan JSON block")
+        return normalized.strip(), None
     start, end = span
     surrounding = ("\n".join(lines[:start]).strip(), "\n".join(lines[end + 1:]).strip())
     return "\n\n".join(part for part in surrounding if part), "\n".join(lines[start + 1:end])
@@ -176,20 +190,17 @@ def _steps(value):
     return steps
 
 
-def parse_plan(markdown: str) -> dict:
-    """Read one phyaos-plan fence and return a validated, normalized research plan."""
-    if not isinstance(markdown, str):
-        raise ValueError("Research task must be Markdown text")
-    if len(markdown) > _MAX_BYTES or len(_utf8(markdown)) > _MAX_BYTES:
-        raise ValueError(f"Research task exceeds the {_MAX_BYTES}-byte size limit")
-    description, payload = _split_document(markdown)
+def _load_plan(payload: str) -> dict:
     try:
         data = load_json(payload, unique_keys=True)
     except RecursionError as error:
         raise ValueError(f"Research plan JSON exceeds the {_MAX_DEPTH}-level nesting limit") from error
     except ValueError as error:
         raise ValueError(f"Invalid phyaos-plan JSON: {error}") from error
-    data = _normalize_json(data)
+    return _normalize_json(data)
+
+
+def _validated_plan(description: str, data: dict) -> dict:
     _members(data, _PLAN_FIELDS, _PLAN_FIELDS | _PLAN_OPTIONS, "research plan")
     if type(data["schema_version"]) is not int or data["schema_version"] != 1:
         raise ValueError("Research plan schema_version must be the integer 1")
@@ -201,3 +212,31 @@ def parse_plan(markdown: str) -> dict:
         "schema_version": 1,
         "steps": _steps(data["steps"]),
     }
+
+
+def parse_plan(markdown: str) -> dict:
+    """Read one phyaos-plan fence and return a validated, normalized research plan."""
+    description, payload = _split_document(markdown)
+    if payload is None:
+        raise ValueError("Provide exactly one fenced phyaos-plan JSON block")
+    return _validated_plan(description, _load_plan(payload))
+
+
+def parse_task(markdown: str) -> dict:
+    """Prefer the explicit plan, or freeze a recognized one-line FHS 2005 goal."""
+    description, payload = _split_document(markdown)
+    if payload is not None:
+        return _validated_plan(description, _load_plan(payload))
+    if not _FHS_GOAL.fullmatch(description):
+        raise ValueError("Unsupported natural-language goal. Provide one fenced phyaos-plan JSON block.")
+    return _validated_plan(description, {
+        "schema_version": 1,
+        "project": "fhs-reproduction",
+        "steps": [
+            {"id": "fhs", "action": "reproduce", "timeout": 120, "inputs": {"study": "fhs-2005"}},
+            {
+                "id": "verify", "action": "verify-reproduction", "timeout": 120, "after": ["fhs"],
+                "inputs": {"directory": {"$step": "fhs", "field": "directory"}},
+            },
+        ],
+    })

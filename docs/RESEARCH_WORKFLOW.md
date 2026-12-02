@@ -1,6 +1,19 @@
 # 科研工作流
 
-工作流按一份 Markdown 中的冻结 JSON 有向无环图调度。围栏外的自然语言说明与计划共同存档。先用已知数值基准验证执行、评价、审批和恢复，再将这一契约作为规划器的输出接口。
+工作流使用冻结的有向无环图调度。Markdown 可包含显式 JSON 计划，也可用一行中英文指令复现并校验 FHS 2005。任务说明与计划共同存档。
+
+## FHS 2005 自然语言任务
+
+在 Markdown 文件中写 `复现并验证 FHS 2005。` 或 `Reproduce and verify FHS 2005.`，再运行示例。
+
+```sh
+python -m pip install -e ".[research]"
+python -m phyaos research examples/research/fhs-goal.md
+```
+
+规划器将这类任务冻结为 `reproduce` 和 `verify-reproduction` 两个步骤。校验步骤接收复现步骤输出的归档目录。其他目标、多行任务以及自定义参数使用一个 `phyaos-plan` JSON 围栏。已有围栏的任务按其中的显式计划执行。
+
+## 带审批的显式计划
 
 ```sh
 python -m pip install -e ".[research]"

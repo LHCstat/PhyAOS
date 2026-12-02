@@ -2,9 +2,14 @@
 
 from copy import deepcopy
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from phyaos.research_plan import parse_plan
+from phyaos.research_cli import run_research_command
+from phyaos.research_plan import parse_plan, parse_task
 
 
 def document(plan):
@@ -208,6 +213,63 @@ class ResearchPlanTests(unittest.TestCase):
         plan["steps"][0]["inputs"] = {"metadata": ["\ud800"]}
         with self.assertRaisesRegex(ValueError, "Unicode"):
             parse_plan(document(plan))
+
+
+class ResearchTaskTests(unittest.TestCase):
+    def test_fhs_goals_freeze_reproduction_and_archive_verification(self):
+        goals = (
+            "Reproduce and verify FHS 2005.",
+            "Please reproduce the FHS 2005 paper and verify the archive.",
+            "# Reproduce FHS-2005",
+            "复现并验证 FHS 2005。",
+            "请复算 FHS 2005 并验算归档。",
+        )
+        for goal in goals:
+            with self.subTest(goal=goal):
+                plan = parse_task(f"\n{goal}\n")
+                self.assertEqual(plan["description"], goal)
+                self.assertEqual(plan["project"], "fhs-reproduction")
+                reproduce, verify = plan["steps"]
+                self.assertEqual(reproduce["action"], "reproduce")
+                self.assertEqual(reproduce["inputs"], {"study": "fhs-2005"})
+                self.assertEqual(verify["action"], "verify-reproduction")
+                self.assertEqual(verify["after"], [reproduce["id"]])
+                self.assertEqual(verify["inputs"], {"directory": {"$step": reproduce["id"], "field": "directory"}})
+
+    def test_unknown_prose_requires_an_explicit_plan(self):
+        for goal in (
+            "Do not reproduce FHS 2005.",
+            "Verify FHS 2005.",
+            "Reproduce FHS 20050.",
+            "Reproduce FHS 2005 and upload the archive.",
+            "复现 FHS 2005，然后训练模型。",
+            "```text\nReproduce FHS 2005.\n```",
+            "Reproduce FHS 2005.\nThis file merely describes an example.",
+        ):
+            with self.subTest(goal=goal), self.assertRaisesRegex(ValueError, "phyaos-plan"):
+                parse_task(goal)
+
+    def test_explicit_plan_takes_precedence_and_errors_are_preserved(self):
+        explicit = "Reproduce FHS 2005.\n\n" + document(example_plan())
+        self.assertEqual(parse_task(explicit), parse_plan(explicit))
+        with self.assertRaisesRegex(ValueError, "Invalid phyaos-plan JSON"):
+            parse_task("Reproduce FHS 2005.\n\n```phyaos-plan\nnot-json\n```\n")
+        with self.assertRaisesRegex(ValueError, "Unclosed phyaos-plan fence"):
+            parse_task(explicit.removesuffix("```\n"))
+
+    def test_research_cli_passes_the_natural_language_plan_to_the_workflow(self):
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            task = path / "goal.md"
+            goal = "复现并验证 FHS 2005。"
+            task.write_text(goal, encoding="utf-8-sig")
+            arguments = SimpleNamespace(task=task, state_dir=path, approve=None, retry_interrupted=None)
+            with patch("phyaos.research_cli.ResearchWorkflow") as workflow:
+                run_research_command(arguments)
+                workflow.assert_called_once_with(path)
+                workflow.return_value.run.assert_called_once_with(
+                    parse_task(goal), approve=None, retry_interrupted=None
+                )
 
 
 if __name__ == "__main__":

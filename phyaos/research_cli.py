@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .research_plan import parse_plan
+from .research_plan import parse_task
 from .research_workflow import ResearchWorkflow
 
 
@@ -20,6 +20,6 @@ def run_research_command(args):
         content = stream.read(1024 * 1024 + 4)
         if len(content) > 1024 * 1024 + 3:
             raise ValueError("Research plan exceeds its byte limit")
-    plan = parse_plan(content.decode("utf-8-sig"))
+    plan = parse_task(content.decode("utf-8-sig"))
     return ResearchWorkflow(args.state_dir).run(plan, approve=args.approve,
                                                 retry_interrupted=args.retry_interrupted)
