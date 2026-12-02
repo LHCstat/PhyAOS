@@ -7,6 +7,8 @@ import math
 import re
 from statistics import fmean, stdev
 
+from .experiment_runner import load_json
+
 
 CATEGORIES = (
     "mathematical-derivation", "quantum-mechanics", "condensed-matter", "numerical-computation",
@@ -20,7 +22,10 @@ STATUSES = ("completed", "failed", "timed_out", "interrupted", "blocked")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 BUDGET_METRICS = {"elapsed_seconds": "seconds", "tokens": "tokens", "cost_usd": "cost_usd"}
+MAX_OBSERVATION_BYTES = 1 << 20
 _RUN_FIELDS = ("schema_version", "arm", "task", "category", "seed", "features", "controls", "input", "run_sha256")
+_RESULT_IDENTITY = ("arm", "task", "seed")
+_RESULT_BINDINGS = ("manifest_sha256", "controls_sha256", "input_sha256", "rubric_sha256")
 
 
 def _members(value, required, field, optional=()):
@@ -221,8 +226,8 @@ def _metrics(value, status):
 
 
 def _result(row, frozen, expected):
-    _members(row, ("arm", "task", "seed", "status", "metrics", "manifest_sha256", "controls_sha256",
-                   "input_sha256", "rubric_sha256", "evidence_sha256"), "result", ("failure_reason",))
+    _members(row, (*_RESULT_IDENTITY, *_RESULT_BINDINGS, "status", "metrics", "evidence_sha256"),
+             "result", ("failure_reason",))
     key = (_slug(row["arm"], "result arm"), _slug(row["task"], "result task"), _seed(row["seed"], "result seed"))
     if key not in expected:
         raise ValueError(f"Unplanned result {key!r}")
@@ -250,6 +255,32 @@ def _result(row, frozen, expected):
                   if metrics[metric] is not None and metrics[metric] > budget[limit]]
     return key, {"status": status, "failure_reason": reason, "evidence_sha256": evidence,
                  "budget_violations": violations, "budget_unmeasured": unmeasured, "metrics": metrics}
+
+
+def record_result(frozen: dict, run: dict, observation_bytes: bytes, *, expected_manifest_sha256: str) -> dict:
+    """Validate a scorer's observation and bind its original bytes to a comparison row."""
+    bindings = evaluation_request(frozen, run, expected_manifest_sha256=expected_manifest_sha256)
+    if type(observation_bytes) is not bytes or not 1 <= len(observation_bytes) <= MAX_OBSERVATION_BYTES:
+        raise ValueError(f"Scoring observation must be between 1 and {MAX_OBSERVATION_BYTES} bytes")
+    try:
+        observation = load_json(observation_bytes.decode("utf-8-sig"), unique_keys=True, preserve_decimal=True)
+    except RecursionError as error:
+        raise ValueError("Scoring observation JSON is nested too deeply") from error
+    except ValueError as error:
+        raise ValueError(f"Invalid scoring observation JSON: {error}") from error
+    _members(observation, ("run_sha256", "status", "metrics"), "scoring observation", ("failure_reason",))
+    if observation["run_sha256"] != bindings["run_sha256"]:
+        raise ValueError("Scoring observation belongs to a different run")
+    if observation["status"] == "completed" and "failure_reason" in observation:
+        raise ValueError("A completed observation cannot include a failure reason")
+    row = {field: bindings[field] for field in (*_RESULT_IDENTITY, *_RESULT_BINDINGS)}
+    row.update(status=observation["status"], metrics=observation["metrics"],
+               evidence_sha256=sha256(observation_bytes).hexdigest())
+    if "failure_reason" in observation:
+        row["failure_reason"] = observation["failure_reason"]
+    identity = tuple(bindings[field] for field in _RESULT_IDENTITY)
+    _result(row, frozen, {identity})
+    return row
 
 
 def _budget_verified(row):

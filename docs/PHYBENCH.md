@@ -64,9 +64,26 @@ scoring_request = evaluation_request(
 
 可信调度方只将单次请求交给对应候选执行器，将冻结清单和评分规则保留给评估端。请求仅含候选输入与运行绑定，评分规则及其他组的输出分别存放。SHA-256 绑定不提供机密性或访问权限。调度方负责分发边界以及实际执行中的模型、权限和预算约束。
 
-评估端使用相同的独立清单摘要调用 `evaluation_request`。接口复验组、任务、种子、模块、控制、输入及完整运行绑定，返回该项任务的冻结 `rubric`、`run_sha256` 和结果所需的 `arm`、`task`、`seed`、`manifest_sha256`、`controls_sha256`、`input_sha256`、`rubric_sha256`。评估端核对相应运行证据、独立评分，再将这些结果绑定字段填入下一节的结果记录。运行绑定固定派发内容，系统对实际运行与证据的核验由执行器和评估端负责。
+评估端使用相同的独立清单摘要调用 `evaluation_request`。接口复验组、任务、种子、模块、控制、输入及完整运行绑定，返回该项任务的冻结 `rubric`、`run_sha256` 和结果所需的 `arm`、`task`、`seed`、`manifest_sha256`、`controls_sha256`、`input_sha256`、`rubric_sha256`。评估端核对相应运行证据，独立评分后保存观测文件。运行绑定固定派发内容，执行器和评估端负责核验实际运行与实验产物。
 
 ## 结果记录
+
+评分观测是至多 1 MiB 的 UTF-8 JSON 对象，含 `run_sha256`、`status` 和 `metrics`。未完成状态还须填写非空的 `failure_reason`。保留评估端写出的观测文件原件，可用以下函数生成对应的比较记录。
+
+```python
+from pathlib import Path
+
+from phyaos.phybench import record_result
+
+row = record_result(
+    frozen, request, Path("scorer-observation.json").read_bytes(),
+    expected_manifest_sha256=independently_saved_manifest_sha256,
+)
+```
+
+函数复验冻结清单、派发请求与观测中的 `run_sha256`。组、任务、种子和各绑定摘要取自冻结清单和已验证的派发请求。`evidence_sha256` 按评分文件的原始字节计算。空白、换行或 UTF-8 BOM 的改变会改变该摘要。重复 JSON 键和无法保留原十进制值的浮点数会触发错误。缺省或 `null` 成本保留为未知，数值 `0` 表示评分器报告的零成本。
+
+此步骤核验了评分观测的格式、运行绑定和原件字节。评分器的可信性、实验产物和指标推导由可信评估端核查。
 
 每条记录包含 `arm`、`task`、`seed`、`status`、`metrics`、`evidence_sha256`，以及和冻结清单一致的 `manifest_sha256`、`controls_sha256`、`input_sha256`、`rubric_sha256`。`evidence_sha256` 指向执行器或评分器保存的证据。比较函数核对摘要字段，外部证据由记录者随报告保存。出现不同的控制、评分规则、实验输入，或重复和未计划的结果时，报告生成会报错。
 
