@@ -17,7 +17,7 @@ from .bench_cli import add_bench_commands, run_bench_command
 from .experiment_runner import load_json
 from .memory_cli import add_memory_commands, run_memory_command
 from .paper_cli import add_paper_commands, run_paper_command
-from .research_cli import add_research_command, run_research_command
+from .research_cli import add_research_command, run_planning_command, run_research_command
 from .runtime import PERMISSIONS, Runtime, Task
 from .skill_cli import add_skill_commands, run_skill_command
 from .tool_cli import add_tool_commands, run_tool_command
@@ -110,6 +110,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "bench":
             report = run_bench_command(args)
+            print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+            return 0
+        if args.command == "research-plan":
+            report = run_planning_command(args)
             print(json.dumps(report, ensure_ascii=True, allow_nan=False))
             return 0
         if args.command == "research":

@@ -41,6 +41,8 @@ class LiveToolFactoryTests(unittest.TestCase):
         self.draft = self.factory.stage(self.manifest, (DEMO / "tool.py").read_bytes())
 
     def test_qualified_periodic_tool_becomes_callable_after_review(self):
+        from phyaos.research_workflow import ResearchWorkflow
+
         result = self.factory.evaluate(self.draft["draft_id"], self.cases, self.image, timeout=90)
         self.assertEqual(result["status"], "qualified", result)
         self.assertRegex(result["image_id"], r"^sha256:[a-f0-9]{64}$")
@@ -81,6 +83,25 @@ class LiveToolFactoryTests(unittest.TestCase):
         self.assertEqual(called["image_id"], result["image_id"])
         self.assertEqual(called["version"], release["version"])
         self.assertEqual(called["output"], {"pairs": [[0, 1], [0, 2]], "coordination_numbers": [2, 1, 1, 0]})
+
+        workflow = ResearchWorkflow(directory)
+        inputs = {"task": "periodic coordination", "input": request, "allowed": [[release["name"], release["version"]]]}
+        plan = {"schema_version": 1, "description": "Run an approved periodic coordination calculation.",
+                "project": "real-tool-check", "max_seconds": 100, "steps": [
+                    {"id": "find", "action": "tool-discover", "inputs": inputs},
+                    {"id": "invoke", "action": "tool-invoke", "after": ["find"], "approval": True,
+                     "when": {"step": "find", "field": "status", "equals": "matched"},
+                     "inputs": {**inputs, "selected": {"$step": "find", "field": "selected"}}},
+                ]}
+        waiting = workflow.run(plan)
+        self.assertEqual(waiting["status"], "waiting_approval", waiting)
+        self.assertEqual(waiting["steps"]["invoke"]["attempts"], [])
+        completed = workflow.run(plan, approve=("invoke", "docker-test-reviewer"))
+        self.assertEqual(completed["status"], "succeeded", completed)
+        invocation = completed["steps"]["invoke"]
+        self.assertEqual(invocation["output"]["output"], called["output"])
+        self.assertEqual(invocation["output"]["image_id"], called["image_id"])
+        self.assertIn("tool/stdout.log", invocation["attempts"][0]["artifacts"])
 
     def test_schema_valid_wrong_holdout_label_blocks_publication(self):
         holdout = self.cases["holdout"][0]

@@ -4,6 +4,11 @@
 
 ## 冻结请求和接收提议
 
+```sh
+python -m phyaos research-plan prepare goal.md --project convergence-check --action assert-equal --max-seconds 120 --parallelism 1 > request.json
+python -m phyaos research-plan adopt request.json proposal.json --sha256 PINNED_REQUEST_SHA256 > adoption.json
+```
+
 ```python
 from phyaos.research_planning import adopt_planning_proposal, prepare_planning_request
 
@@ -31,6 +36,12 @@ adoption = adopt_planning_proposal(request, proposal, expected_request_sha256=re
 实际操作时，操作者将 `request_sha256` 与发送给规划器的请求分开保存。请求的 `actions` 只列出获准动作的名称、输入字段和审批要求。提议只含整数 `schema_version`、`request_sha256` 和普通科研工作流的 `steps`。PhyAOS 复验冻结摘要，校验动作、输入字段、步骤依赖、条件和审批，并把请求中的目标、项目、总时限和并行度写入计划。每个动作仍按调度器的契约解释输入，剩余墙钟时间约束实际单步超时。 [科研工作流动作说明](RESEARCH_WORKFLOW.md#计划与动作)
 
 ## 验证并提交调度
+
+```sh
+python -m phyaos research adoption.json --plan-sha256 PINNED_PLAN_SHA256
+```
+
+恢复时仍使用同一保存文件和计划摘要，可在命令末尾加 `--approve STEP REVIEWER`。现有 Markdown 工作流也可通过原入口执行。
 
 ```python
 from pathlib import Path
