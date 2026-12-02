@@ -11,6 +11,7 @@ import subprocess
 import sys
 from threading import Event
 from time import monotonic, time
+from types import MappingProxyType
 
 from . import __version__
 from .autoresearch import evaluate_candidate, validate_labeled_cases
@@ -40,6 +41,10 @@ ACTIONS = {
     "autoresearch-score": {"source", "scorer", "cases", "split", "image_id"},
     **LOCAL_ACTION_INPUTS,
 }
+ACTION_APPROVAL_ERRORS = MappingProxyType({
+    "agent-run": "Agent step {step!r} requires explicit approval",
+    "autoresearch-score": "Step {step!r} requires approval before evaluating candidate software",
+})
 FINISHED = {"succeeded", "skipped", "blocked", "failed", "interrupted"}
 AGENT_PERMIT_FIELDS = {"repo", "base_commit", "backends", "max_invocations", "include_memory", "allow_conditional"}
 MAX_AGENT_INVOCATIONS = 128
@@ -409,6 +414,17 @@ def render_report(state):
     return "\n".join(lines)
 
 
+def validate_workflow_actions(steps) -> bool:
+    """Check registered input fields and required approval, then report whether an Agent permit is needed."""
+    for step in steps:
+        action = step["action"]
+        if ACTIONS.get(action) != step["inputs"].keys():
+            raise ValueError(f"Step {step['id']!r} has an unregistered action or unexpected inputs")
+        if action in ACTION_APPROVAL_ERRORS and not step["approval"]:
+            raise ValueError(ACTION_APPROVAL_ERRORS[action].format(step=step["id"]))
+    return any(step["action"] == "agent-run" for step in steps)
+
+
 class ResearchWorkflow:
     def __init__(self, state_dir: Path):
         self.state_dir = state_dir.resolve()
@@ -416,16 +432,7 @@ class ResearchWorkflow:
 
     def run(self, plan, *, approve=None, retry_interrupted=None, agent_permit=None):
         plan = validate_execution_plan(plan)
-        has_agent = False
-        for step in plan["steps"]:
-            if ACTIONS.get(step["action"]) != step["inputs"].keys():
-                raise ValueError(f"Step {step['id']!r} has an unregistered action or unexpected inputs")
-            if step["action"] == "autoresearch-score" and not step["approval"]:
-                raise ValueError(f"Step {step['id']!r} requires approval before evaluating candidate software")
-            if step["action"] == "agent-run":
-                if step["approval"] is not True:
-                    raise ValueError(f"Agent step {step['id']!r} requires explicit approval")
-                has_agent = True
+        has_agent = validate_workflow_actions(plan["steps"])
         if has_agent:
             agent_permit = normalize_agent_permit(agent_permit)
         elif agent_permit is not None:

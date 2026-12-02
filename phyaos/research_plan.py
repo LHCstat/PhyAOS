@@ -17,7 +17,7 @@ _FHS_GOAL = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 _IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]{0,62}")
-_MAX_BYTES = 1 << 20
+MAX_PLAN_BYTES = 1 << 20
 _MAX_DEPTH = 32
 _MAX_STEPS = 128
 _MAX_PARALLELISM = 16
@@ -39,8 +39,8 @@ def _utf8(value: str) -> bytes:
 def _split_document(markdown: str) -> tuple[str, str | None]:
     if not isinstance(markdown, str):
         raise ValueError("Research task must be Markdown text")
-    if len(markdown) > _MAX_BYTES or len(_utf8(markdown)) > _MAX_BYTES:
-        raise ValueError(f"Research task exceeds the {_MAX_BYTES}-byte size limit")
+    if len(markdown) > MAX_PLAN_BYTES or len(_utf8(markdown)) > MAX_PLAN_BYTES:
+        raise ValueError(f"Research task exceeds the {MAX_PLAN_BYTES}-byte size limit")
     normalized = markdown.replace("\r\n", "\n").replace("\r", "\n")
     lines = normalized.split("\n")
     fence = None
@@ -200,15 +200,22 @@ def _load_plan(payload: str) -> dict:
     return _normalize_json(data)
 
 
+def validate_plan_controls(project, max_seconds, parallelism) -> dict:
+    """Normalize the controls shared by planning requests and execution plans."""
+    return {
+        "max_seconds": _seconds(max_seconds, "max_seconds"),
+        "parallelism": _count(parallelism, _MAX_PARALLELISM, "parallelism"),
+        "project": _identifier(project, "project"),
+    }
+
+
 def _validated_plan(description: str, data: dict) -> dict:
     _members(data, _PLAN_FIELDS, _PLAN_FIELDS | _PLAN_OPTIONS, "research plan")
     if type(data["schema_version"]) is not int or data["schema_version"] != 1:
         raise ValueError("Research plan schema_version must be the integer 1")
     return {
         "description": description,
-        "max_seconds": _seconds(data.get("max_seconds", 300), "max_seconds"),
-        "parallelism": _count(data.get("parallelism", 1), _MAX_PARALLELISM, "parallelism"),
-        "project": _identifier(data["project"], "project"),
+        **validate_plan_controls(data["project"], data.get("max_seconds", 300), data.get("parallelism", 1)),
         "schema_version": 1,
         "steps": _steps(data["steps"]),
     }
