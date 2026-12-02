@@ -2,6 +2,11 @@
 
 `phyaos.phybench` 可读取任意科研 Agent 执行器和独立评分器生成的记录。`freeze_manifest(manifest)` 先冻结实验条件，`compare_results(frozen, results)` 随后汇总配对结果。两者接收 JSON 兼容的 Python 数据并返回字典。
 
+```sh
+python -m phyaos bench freeze manifest.json > frozen.json
+python -m phyaos bench compare frozen.json results.json > report.json
+```
+
 ## 冻结实验
 
 v1 清单可以用以下合成场景查看字段形状。

@@ -24,6 +24,11 @@
 
 ## 冻结与复验
 
+```sh
+python -m phyaos paper freeze sources.json --root local-study-evidence > frozen-sources.json
+python -m phyaos paper verify frozen-sources.json --root local-study-evidence --sha256 PINNED_SHA256
+```
+
 ```python
 from pathlib import Path
 from phyaos.paper_intake import freeze_paper_manifest, verify_paper_manifest
@@ -36,4 +41,4 @@ verify_paper_manifest(snapshot, root, expected_sha256=pin)
 
 单文件记录原始文件字节的 SHA-256 及字节数。目录记录按相对路径排序的条目，摘要采用规范化 JSON 后计算 SHA-256。只有远程定位符的来源得到 `reference_only`。快照摘要覆盖整个规范化来源和证据，独立保存的 `expected_sha256` 可绑定本次验证。快照路径均为相对路径。
 
-当前接口为本地 Python 契约。记录的 DOI、arXiv 或 URL 保留为声明来源。内容取得、PDF 提取、分析与科学结果验收由后续流程处理。
+来源核对可通过 CLI 和 Python API 执行。记录的 DOI、arXiv 或 URL 保留为声明来源。内容取得、PDF 提取、分析与科学结果验收由后续流程处理。

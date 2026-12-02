@@ -1,6 +1,9 @@
 from copy import deepcopy
 from hashlib import sha256
+import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -26,6 +29,21 @@ class PaperIntakeTests(TestCase):
             {"id": "data", "role": "data", "url": "https://example.org/dataset"},
         ]
         self.manifest = {"schema_version": 1, "sources": self.sources}
+
+    def test_cli_freezes_and_verifies_using_the_separate_pin(self):
+        manifest = self.root / "sources.json"
+        manifest.write_text(json.dumps(self.manifest), encoding="utf-8")
+        args = [sys.executable, "-m", "phyaos", "paper"]
+        freeze = subprocess.check_output([*args, "freeze", str(manifest), "--root", str(self.root)], timeout=30)
+        snapshot = json.loads(freeze)
+        frozen_file = self.root / "frozen.json"
+        frozen_file.write_bytes(freeze)
+        verify = [*args, "verify", str(frozen_file), "--root", str(self.root), "--sha256"]
+        verified = subprocess.check_output([*verify, snapshot["manifest_sha256"]], timeout=30)
+        self.assertEqual(json.loads(verified), snapshot)
+        stale = subprocess.run([*verify, "f" * 64], check=False, capture_output=True, timeout=30)
+        self.assertEqual(stale.returncode, 2)
+        self.assertIn(b"pinned SHA-256", stale.stderr)
 
     def test_references_and_local_bytes_are_distinct_and_order_independent(self):
         snapshot = freeze_paper_manifest(self.manifest, self.root)

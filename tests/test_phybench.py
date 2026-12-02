@@ -1,4 +1,9 @@
 from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 from phyaos.phybench import compare_results, freeze_manifest
@@ -52,6 +57,24 @@ def fixture_result(frozen, arm, seed, *, status="completed", correctness=1.0, co
 class PhyBenchTests(unittest.TestCase):
     def setUp(self):
         self.frozen = freeze_manifest(fixture_manifest())
+
+    def test_cli_freezes_and_compares_against_the_saved_artifact(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest, frozen_file, results = (root / name for name in ("manifest.json", "frozen.json", "results.json"))
+            manifest.write_text(json.dumps(fixture_manifest()), encoding="utf-8-sig")
+            command = [sys.executable, "-m", "phyaos", "bench"]
+            output = subprocess.check_output([*command, "freeze", str(manifest)], timeout=30)
+            frozen_file.write_bytes(output)
+            frozen = json.loads(output)
+            self.assertEqual(frozen, self.frozen)
+            rows = [fixture_result(frozen, "native", 4, cost=0),
+                    fixture_result(frozen, "with-memory", 4, correctness=0.5, cost=0)]
+            results.write_text(json.dumps(rows), encoding="utf-8")
+            output = subprocess.check_output([*command, "compare", str(frozen_file), str(results)], timeout=30)
+            report = json.loads(output)
+        self.assertEqual(report, compare_results(self.frozen, rows))
+        self.assertEqual(report["comparisons"]["with-memory"]["paired_deltas"]["correctness"]["mean"], -0.5)
 
     def test_freeze_is_order_independent_for_sets_and_binds_inputs_and_rubric(self):
         reordered = fixture_manifest()

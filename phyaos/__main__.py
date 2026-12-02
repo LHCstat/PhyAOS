@@ -97,9 +97,44 @@ def main(argv: list[str] | None = None) -> int:
     add_tool_commands(commands)
     add_research_command(commands)
     add_backend_commands(commands)
+    bench = commands.add_parser("bench", help="freeze and compare PhyBench experiments")
+    bench_actions = bench.add_subparsers(dest="bench_action", required=True)
+    bench_actions.add_parser("freeze", help="freeze a benchmark manifest").add_argument("manifest", type=Path)
+    compare = bench_actions.add_parser("compare", help="compare results against a frozen manifest")
+    compare.add_argument("manifest", type=Path)
+    compare.add_argument("results", type=Path)
+    paper = commands.add_parser("paper", help="freeze and verify paper reproduction sources")
+    paper_actions = paper.add_subparsers(dest="paper_action", required=True)
+    freeze_paper = paper_actions.add_parser("freeze", help="freeze a local paper source manifest")
+    verify_paper = paper_actions.add_parser("verify", help="verify a frozen paper source manifest")
+    for action in (freeze_paper, verify_paper):
+        action.add_argument("manifest", type=Path)
+        action.add_argument("--root", type=Path, required=True)
+    verify_paper.add_argument("--sha256", help="independently recorded frozen manifest SHA-256")
 
     args = parser.parse_args(argv)
     try:
+        if args.command == "paper":
+            from .paper_intake import freeze_paper_manifest, verify_paper_manifest
+
+            manifest = load_json(args.manifest.read_text(encoding="utf-8-sig"), unique_keys=True)
+            if args.paper_action == "freeze":
+                report = freeze_paper_manifest(manifest, args.root)
+            else:
+                report = verify_paper_manifest(manifest, args.root, expected_sha256=args.sha256)
+            print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+            return 0
+        if args.command == "bench":
+            from .phybench import compare_results, freeze_manifest
+
+            manifest = load_json(args.manifest.read_text(encoding="utf-8-sig"), unique_keys=True)
+            if args.bench_action == "freeze":
+                report = freeze_manifest(manifest)
+            else:
+                results = load_json(args.results.read_text(encoding="utf-8-sig"), unique_keys=True)
+                report = compare_results(manifest, results)
+            print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+            return 0
         if args.command == "research":
             state = run_research_command(args)
             print(json.dumps(state, ensure_ascii=True, allow_nan=False))
