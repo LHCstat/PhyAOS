@@ -57,6 +57,8 @@
 - P1-06 的能力登记与离线诊断整合为 `d580f7c`、`01b1353` 和 `0b33f72`。路由复用有序候选与能力过滤，独立审查验证离线诊断零后端启动和布尔授权边界。三个 CLI 的历史只读成功记录与本次离线证据分开标注。新的真实账户端到端矩阵待获授权运行。 [后端能力文档](docs/BACKEND_CAPABILITIES.md)
 - 当前源码版本 `0.3.0.dev0`。在 Windows 3.13 本地执行整套离线验证，共 234 项，230 项通过，4 项真实 Docker 测试按预期跳过。MCP stdio 测试在该套件实跑通过。提交 `787f3c6` 的 11 项主线 CI 作业全部成功，包括 Linux 实际 Docker、Windows/Linux 安装、六组官方支持的 Python 测试矩阵以及 Linux Python 3.14 试验。 [本次主线 CI](https://github.com/LHCstat/PhyAOS/actions/runs/46817823583)
 - 独立集成复验通过自然语言 FHS、显式审批恢复、归档运行 ID 验证和跨项目记忆拦截。工具集成模拟验证了取消传播和日志归档。对带超时原因的容器执行器错误，`787f3c6` 明确记录 `timed_out`。 [工作流文档](docs/RESEARCH_WORKFLOW.md)
+- `798dda4` 接入材料检查和 AutoResearch 的独立评分。独立验证 Slurm、Wannier90、审批、固定镜像、留出标签隔离、输入与日志哈希。主线 CI 全部通过，Linux Docker 实测验证候选与评分器各用一个受限容器，并在评分后清理容器。 [主线实测](https://github.com/LHCstat/PhyAOS/actions/runs/46873591217)
+- `a1358cd`、`5fb6daf` 接入有审批和持久化调用额度的 `agent-run`。独立审查发现审批文件路径及跨临时目录的重复调用问题，已修复。Windows 53 项科研工作流测试通过，且两个独立进程在额度为 1 时只启动并登记一次模拟调用。实际 NTFS 重解析点在沙盒中缺创建权限，此路径通过重定向模拟验证。真实 Agent 端到端、跨后端故障切换和一般目标规划仍待验收。
 
 ## 第一轮 · 阶段与范围
 
