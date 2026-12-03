@@ -1,30 +1,14 @@
-# PhyAOS
+# ![PhyAOS — Research workflows for computational physics](docs/assets/cover.svg)
 
 PhyAOS 是面向计算物理的模型无关 Agent 框架。它将数值复现、材料数据分析和工具调用编排为可恢复的科研工作流，并为每次计算保存输入、版本、评价结果和来源。支持 Codex CLI、Claude Code 和 Antigravity，也可在本机独立执行数值示例。 [开发与验收记录](PROJECT_STATE.md) · [版本变更](CHANGELOG.md)
 
-[快速开始](#快速开始) · [科研工作流](#科研工作流) · [物理规律发现](#自动发现物理规律) · [论文复现](#计算物理论文复现) · [PhyBench](#phybench) · [科研工具工厂](#科研工具工厂) · [验证](#验证)
+[快速开始](#快速开始) · [科研工作流](#科研工作流) · [共享记忆](#跨-agent-持久化记忆) · [论文复现](#计算物理论文复现) · [PhyBench](#phybench) · [工具工厂](#科研工具工厂) · [开发进度](#开发进度)
 
 ## 架构总览
 
-```mermaid
-flowchart TD
-    accTitle: PhyAOS 架构总览
-    Task["科研任务、计算数据或论文"] --> CLI["PhyAOS CLI"]
-    CLI --> Flow["工作流调度 · 依赖、审批与恢复"]
-    CLI --> Direct["单项命令 · Agent、分析与工具"]
-    Flow --> Compute["本地计算与独立评价"]
-    Flow --> Agents["Agent 适配器 · Codex、Claude Code、Antigravity"]
-    Flow --> Tools["已批准工具 · 固定版本与 Docker"]
-    Direct --> Compute
-    Direct --> Agents
-    Direct --> Tools
-    Flow <-->|项目上下文与结果| Memory[("SQLite 项目记忆")]
-    Compute --> Evidence[("本地证据 · 日志、报告与 SHA-256")]
-    Agents --> Evidence
-    Tools --> Evidence
-```
+![PhyAOS system architecture. The workflow scheduler branches to Agent worktrees, local science and Docker actions. Scoped project memory connects to the scheduler, and all branches return evidence to the run archive.](docs/assets/architecture.svg)
 
-按任务选择入口。带依赖与审批的研究用 `research`，单次 Agent 任务用 `run`，专项分析可直接调用相应命令。执行和证据默认保存在 `.phyaos/runs/`。 [模块与数据契约](docs/ARCHITECTURE.md)
+图中展示 `research` 工作流的主要路径。调度器按依赖启动计划中的步骤，单次 Agent 尝试使用一个已获准的后端。多个后端可通过后续步骤或同项目记忆接力。单次 Agent 运行和专项计算也有各自的 CLI 入口。运行状态与证据默认保存在 `.phyaos/runs/`。[查看可缩放原图](docs/assets/architecture.svg) · [模块与数据契约](docs/ARCHITECTURE.md)
 
 ## 快速开始
 
@@ -73,18 +57,20 @@ python -m phyaos run examples/smoke.md --backend antigravity --repo .
 
 ```mermaid
 flowchart TD
-    accTitle: 科研计划的执行、审批与修订
-    Goal["一般目标 · 冻结请求与审核计划"] --> Plan["冻结的执行计划"]
-    Input["显式 Markdown 计划或 FHS 示例"] --> Plan
-    Plan --> Steps["按依赖执行并保存状态"]
-    Steps --> Review["遇到审批步骤时暂停"]
-    Review -->|批准后恢复| Steps
-    Steps --> Evidence["工作流报告与运行证据"]
-    Evidence --> Score["独立评价"]
-    Score --> Revise{"需要修订且有剩余额度？"}
-    Revise -->|是| Next["生成下一轮规划请求"]
-    Revise -->|达标或额度用尽| Stop["结束本轮规划交接"]
-    Next --> Goal
+    accTitle: Research planning, execution and revision
+    Goal["Research goal"] --> Prepare["Freeze request and bounds"]
+    Prepare --> Adopt["Validate and adopt external plan"]
+    Input["Explicit plan or built-in FHS goal"] --> Validate["Validate execution plan"]
+    Adopt --> Validate
+    Validate --> Ready["Select steps by dependencies and conditions"]
+    Ready --> Gate{"Approval required?"}
+    Gate -->|Yes| Review["Checkpoint and wait for operator"]
+    Review -->|Approve and resume| Execute["Execute eligible steps"]
+    Gate -->|No| Execute
+    Execute -->|Checkpoint progress| Ready
+    Ready -->|End of run| Evidence["Archive state and evidence"]
+    Evidence -->|If revision is proposed| Score["Check independent assessment"]
+    Score -->|Assessment and budget allow revision| Next["Prepare next-round request"]
 ```
 
 `examples/research/fhs.md` 演示显式计划和审批恢复。第一次运行会复现论文、验证归档，并在 `review` 步骤暂停。检查报告后用同一计划批准该步骤，已完成步骤会复用上一次结果。
@@ -97,6 +83,24 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 使用实际审核者名称替换 `LOCAL_REVIEWER`。涉及真实 Agent 时，操作者通过 `--agent-backend` 与 `--max-agent-invocations` 提供许可，并审批对应步骤。 [计划与恢复](docs/RESEARCH_WORKFLOW.md) · [准备、采用和修订命令](docs/RESEARCH_PLANNING.md)
 
 ## 运行和恢复
+
+工作流中的 Agent 步骤以固定提交创建独立工作树，并在发出后端调用前记录本次尝试。恢复时先校验已有产物。已明确失败的调用可按配置重试，启用自动路由时还可按已获准的后端顺序切换。对超时、中断或结果未落盘的调用，操作者先确认原进程已停止，再显式允许重试。
+
+```mermaid
+flowchart TD
+    accTitle: Workflow Agent recovery
+    Start["Load the same workflow"] --> Verify["Verify checkpoint and recorded artifacts"]
+    Verify -->|Passes| State{"Saved Agent attempt"}
+    Verify -->|Integrity mismatch| Stop["Stop for inspection"]
+    State -->|Succeeded| Reuse["Reuse recorded result"]
+    State -->|Confirmed failure| Policy["Check retry or allowed failover policy"]
+    State -->|Uncertain, timed out or interrupted| Confirm["Operator confirms original process has stopped"]
+    Confirm --> Flag["Resume with --retry-interrupted STEP"]
+    Flag --> Attempt["Retry if attempts and budget remain"]
+    Policy --> Attempt
+```
+
+以下命令和权限说明适用于单次 `run`。
 
 - 默认权限为 read-only。可用 --permission workspace-write 允许后端修改本次 worktree。Codex 使用 CLI 工作区沙箱，Claude Code 使用 --restricted 并限制可用工具，Antigravity 采用 plan 或 accept-edits 模式及厂商支持的终端沙箱。后端行为仍取决于各自配置和宿主环境。只对可信仓库和任务使用本工具。
 - --timeout 以秒为单位限制后端墙钟时间，默认 120。Git 命令有独立超时，进程清理可能额外耗时。费用、额度和网络权限由后端及宿主管理。
@@ -113,16 +117,18 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 ```mermaid
 flowchart TD
-    accTitle: AutoResearch 的候选筛选与留出验证
-    Base["已提交的实验基线"] --> Candidate["Agent 生成候选"]
-    Candidate --> Train["独立评分器评估训练用例"]
-    Train --> Select["按主分数与次指标筛选"]
-    Select -->|预算尚有余量| Candidate
-    Select -->|搜索结束| Final["原始版与入选版"]
-    Holdout["可选留出用例"] --> Check["最终留出比较"]
-    Final -->|已配置留出集| Check
-    Final -->|未配置留出集| Output["实验版本、评分与报告"]
-    Check --> Output
+    accTitle: AutoResearch search and held-out evaluation
+    Base["Score the committed baseline"] --> Candidate["Agent proposes a candidate in its own worktree"]
+    Candidate --> Predict["Run candidate on training cases"]
+    Predict --> Train["Independent evaluator scores predictions"]
+    Train --> Select["Select by score and metric constraints"]
+    Select -->|Budget remains| Candidate
+    Select -->|Search ends| Holdout{"Held-out cases configured?"}
+    Holdout -->|Yes| Check["Compare selected version with original"]
+    Check -->|Regresses or cannot be scored| Fallback["Keep the validated original"]
+    Check -->|Passes| Output["Archive version, metrics and report"]
+    Fallback --> Output
+    Holdout -->|No| Output
 ```
 
 使用留出集时，若入选版退步或无法成功评分，`optimize` 会交付通过留出评估的原始版。
@@ -164,13 +170,24 @@ python -m phyaos skill publish EVALUATION_ID --reviewed-by REVIEWER
 使用 memory record 将本地 Markdown 观察、任务或决策保存到按项目隔离的 SQLite 数据库。每条记录必须有来源，例如文件路径、Git 提交或 phyaos 运行 ID。
 
 ```mermaid
-flowchart LR
-    accTitle: 同一项目中的记忆接力
-    Note["带来源的研究记录"] --> DB[("项目记忆")]
-    Run["已归档的 Agent 结果"] --> Review["预览与审批候选"]
-    Review --> DB
-    DB --> Recall["检索或导出交接记录"]
-    Recall --> Next["同项目的后续工作流或 Agent"]
+sequenceDiagram
+    accTitle: Project memory handoff across workflows
+    actor O as Operator
+    participant A as Workflow A
+    participant M as Project memory (SQLite)
+    participant B as Workflow B
+    O->>A: Run with an approved Agent backend
+    A-->>O: Archive result and preview memory candidates
+    O->>A: Approve memory capture
+    A->>M: Save reviewed entries with provenance
+    O->>B: Start a workflow for the same project
+    B->>M: Recall scoped entries
+    M-->>B: Return entries and source references
+    B->>B: Freeze the recalled context
+    opt Operator permits sharing and approves Agent step
+        O->>B: Authorize the selected backend
+        B->>B: Include the frozen context in the Agent prompt
+    end
 ```
 
 ~~~sh
@@ -186,7 +203,7 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 - 文本检索使用 SQLite FTS5，可按中文短语进行部分匹配。记录和查找也可带 --model MODEL --vector FILE。FILE 为 JSON 数组，由调用方用同一嵌入模型生成。余弦排序在本地执行。
 - handoff 优先输出冲突、待办和决策。字符预算不足时尽量保留冲突组的所有记录 ID 与来源。--output 创建新的 UTF-8 Markdown 文件，可将该文件作为 phyaos run 的任务输入。
 
-工作流可用 `memory-capture` 审批并登记来自已归档结果的记忆候选。可选的本地 MCP 服务提供只读检索。 [共享记忆与 MCP](docs/MEMORY_SERVICE.md) · [工作流记忆审批](docs/RESEARCH_WORKFLOW.md#审批并保存项目记忆)
+工作流可用 `memory-capture` 审批并登记来自已归档结果的记忆候选。后续工作流可以选用另一个后端，将检索快照交给 Agent 需要显式允许共享记忆，并审批对应的 Agent 步骤。可选的本地 MCP 服务提供只读检索。[共享记忆与 MCP](docs/MEMORY_SERVICE.md) · [工作流记忆审批](docs/RESEARCH_WORKFLOW.md#审批并保存项目记忆)
 
 ## 计算材料学技能库
 
@@ -200,14 +217,15 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 
 ```mermaid
 flowchart TD
-    accTitle: 材料数据的分组验证与模型比较
-    Inputs["VASP 和 Wannier90 本地数据"] --> Import["审计数据来源与计算协议"]
-    Import --> Groups["按独立超胞族拆分"]
-    Groups --> Training["训练族 · 特征与整组交叉验证"]
-    Groups --> Held["留出族 · 独立误差评估"]
-    Training --> Models["候选公式与物理基线"]
-    Models --> Held
-    Held --> Report["误差、分组结果与预测分歧"]
+    accTitle: Materials discovery with family-held-out validation
+    Inputs["Local VASP and Wannier90 files"] --> Audit["Audit provenance and calculation protocol"]
+    Audit --> Groups["Check declared supercell-family split"]
+    Groups --> Train["Training families"]
+    Groups --> Held["Held-out families"]
+    Train --> Fit["Group cross-validation and model selection"]
+    Fit --> Compare["Test selected formula against baselines"]
+    Held --> Compare
+    Compare --> Report["Record errors, family results and model disagreement"]
 ```
 
 ~~~sh
@@ -248,34 +266,32 @@ python -m phyaos verify-reproduction .phyaos/runs/reproductions/RUN_ID
 
 ```mermaid
 flowchart TD
-    accTitle: 从论文来源到量化评价
-    Sources["论文、补充材料、代码与数据"] --> Freeze["冻结来源清单与 SHA-256"]
-    Freeze --> Read["提取本地文档文本"]
-    Read --> Claims["将拟议主张绑定到原文片段"]
-    Freeze --> Rubric["评价方冻结指标、单位与容差"]
-    Claims -.->|参考主张和证据| Rubric
-    Rubric --> Score["按独立摘要评估"]
-    Measurements["提交的测量与原始文件"] --> Score
-    Score --> Report["分项结果与证据核验记录"]
+    accTitle: Paper claims and quantitative evidence review
+    Sources["Paper, supplements, code and data"] --> Freeze["Freeze source manifest and hashes"]
+    Freeze --> Extract["Extract text from local files"]
+    Extract --> Claims["Anchor proposed claims to text spans"]
+    Claims -.->|Optional reference| Rubric["Reviewer freezes metrics, units and tolerances"]
+    Measurements["Submitted measurements and artifacts"] --> Score["Assess against frozen rubric"]
+    Rubric --> Score
+    Score --> Report["Itemized results and evidence verification"]
 ```
 
 PDF 文本提取使用 `.[papers]`。使用已有 DOI 或 arXiv ID 可登记来源，本地提取需要提供取得的文件。 [来源清单](docs/PAPER_INTAKE.md) · [原文主张](docs/PAPER_CLAIMS.md) · [量化评估](docs/PAPER_EVALUATION.md)
 
 ## PhyBench
 
-PhyBench 在固定模型版本、预算、权限、任务与种子下比较实验组。执行器运行派发请求，评分方使用绑定到同次运行的规则独立评分。比较报告保留失败、缺测、预算超限及退步情况。
+PhyBench 为固定模型版本、预算、权限、任务与种子生成对照请求。候选执行器和独立评分方在框架外执行对应环节，比较报告保留失败、缺测、预算超限及退步情况。
 
 ```mermaid
 flowchart TD
-    accTitle: PhyBench 派发、独立评分与配对比较
-    Manifest["冻结实验清单"] --> Plan["按组、任务与种子派发"]
-    Plan --> Run["候选执行器运行"]
-    Manifest --> Rules["评分端获取冻结规则"]
-    Plan --> Rules
-    Run --> Score["独立评分"]
+    accTitle: PhyBench execution requests and paired comparison
+    Manifest["Freeze study manifest"] --> Plan["Generate requests by arm, task and seed"]
+    Plan --> Run["External executor runs candidate"]
+    Plan --> Rules["Verify request and retrieve scoring rules"]
+    Run --> Score["External evaluator scores run"]
     Rules --> Score
-    Score --> Record["登记评分原件与运行摘要"]
-    Record --> Compare["同任务、同种子的配对报告"]
+    Score --> Record["Register score file and bind evidence"]
+    Record --> Compare["Compare paired tasks and seeds"]
 ```
 
 `bench freeze` 固定清单，`bench plan` 生成派发请求，`bench evaluator-request` 在评分端复验请求并取得规则。随后用 `bench record` 绑定评分文件，用 `bench compare` 聚合结果。 [输入示例与完整命令](docs/PHYBENCH.md)
@@ -300,14 +316,14 @@ python -m phyaos arena examples/hypothesis_arena/oxygen_vacancy.json
 
 ```mermaid
 flowchart TD
-    accTitle: 科研工具的审批、发现与调用
-    Draft["工具草案与 JSON Schema"] --> Test["Docker 内独立评测训练与留出用例"]
-    Test -->|用例通过| Review["人工审核评价与权限"]
-    Review --> Registry[("已发布版本")]
-    Task["任务、输入与版本允许名单"] --> Match{"唯一匹配？"}
+    accTitle: Tool Factory approval, discovery and execution
+    Draft["Tool draft and JSON Schema"] --> Test["Test train and held-out cases in Docker"]
+    Test -->|All cases pass| Review["Reviewer approves evaluation and permission"]
+    Review --> Registry[("Published tool versions")]
+    Task["Task, input and explicit allowlist"] --> Match{"Unique allowed match?"}
     Registry --> Match
-    Match -->|是| Run["复验选择与版本后隔离调用"]
-    Match -->|缺少匹配或并列| Report["返回发现报告"]
+    Match -->|Yes| Run["Revalidate selection and invoke in Docker"]
+    Match -->|None or tied| Report["Return discovery report"]
 ```
 
 ~~~sh
@@ -353,11 +369,13 @@ python -m unittest discover -s tests -v
 
 ## 开发进度
 
-| 阶段 | 已有证据 | 待验收 |
+| 范围 | 已实现与已验证 | 部分验证或待完成 |
 | --- | --- | --- |
-| A · 基线与发布 | `v0.2.0` 已发布，安装、跨平台 CI 和材料数据审计通过工程验收 | 真实材料数据的独立超胞留出验证 |
-| B · 科研编排 | 离线工作流、规划修订、记忆审批与采集通过独立验收 | 三个真实后端的接力与跨轮预算执行 |
-| C · 复现、评测与工具 | 已验收论文证据接口、PhyBench 离线对照和真实 Linux Docker 工具工作流。五篇盲测的参考侧通过独立复核 | 盲测候选执行、评分与 PhyBench 实际对照 |
-| D · 控制台 | 见路线与依赖记录 | 控制台与系统端到端科研验收 |
+| 安装与材料数据 | `v0.2.0` 已发布。安装、跨平台 CI、材料数据审计与合成数据流程已有工程证据。 | 真实材料数据的独立超胞留出验证待完成。 |
+| 科研编排与 Agent | 离线调度、审批恢复、规划修订接口和记忆接力已验收。三个后端各有独立的真实只读运行记录。 | 三个真实后端的连续接力与跨轮预算执行待端到端验证。 |
+| 复现与评测 | FHS 数值复现、论文证据接口和 PhyBench 离线对照已验证。五篇盲测的参考侧已复核。 | 盲测候选执行、评分和 PhyBench 真实对照待完成。 |
+| 工具执行 | Tool Factory 工作流已有真实 Ubuntu Docker 证据。 | Windows Docker 待验证。 |
+
+控制台和系统级端到端科研验收列于后续规划。
 
 源码开发、提交、测试范围和剩余限制集中记录于 [PROJECT_STATE.md](PROJECT_STATE.md)。

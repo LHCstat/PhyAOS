@@ -17,6 +17,8 @@
 
 - 更新 Windows 与 Linux 快速开始、科研规划与修订、论文证据、PhyBench 和阶段验收导航。添加架构、工作流、AutoResearch、记忆、材料数据、论文量化评估、PhyBench 和工具工厂的八张 Mermaid 图。
 - 本地浏览器渲染八张图均成功，无横向裁切。独立复核了 38 个 Markdown 链接、命令及权限说明。本机跑通 FHS 简明入口、显式计划审批暂停与恢复，并确认生成 `report.md`。 [README](README.md)
+- 2026-12-03 为 README 增加倒易空间主题 SVG 封面、分层 SVG 总体架构与可放大的原图链接。八张英文 Mermaid 图分别说明调度、Agent 恢复、AutoResearch、跨工作流记忆、材料留出验证、论文证据、PhyBench 与工具发现。架构按已实现的工作流路径组织，已实现能力、真实验证缺口和规划分别列明。[封面](docs/assets/cover.svg) · [总体架构](docs/assets/architecture.svg)
+- 两套配色均在浏览器中渲染通过。验证了八个 Mermaid 块、两个 SVG 的 XML 和内部引用、39 个本地路径或锚点及两个外部链接。规划、调度、Agent 恢复、记忆采集、PhyBench、论文证据和工具发现的 71 项定向测试通过。按独立验收建议明确了单次 Agent 尝试与后端切换的关系，并提供窄屏可放大的架构原图。
 
 ### 里程碑 A · 任务和证据
 

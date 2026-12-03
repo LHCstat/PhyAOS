@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="748" viewBox="0 0 1200 748" role="img" aria-labelledby="title description">
+  <title id="title">PhyAOS system architecture</title>
+  <desc id="description">A frozen workflow enters the CLI and dependency scheduler. The scheduler exchanges reviewed results and recalled context with local project memory. Steps branch into Agent worktrees, local science, or Docker actions. Each execution path returns state and evidence to the run archive.</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #ffffff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: Aptos, "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .junction { fill: var(--line); }
+    .blue-box { fill: var(--blue-fill); }
+    .teal-box { fill: var(--teal-fill); }
+    .gold-box { fill: var(--gold-fill); }
+    .blue-text { fill: var(--blue); }
+    .teal-text { fill: var(--teal); }
+    .gold-text { fill: var(--gold); }
+    .heading { font-size: 39px; font-weight: 690; }
+    .name { font-size: 25px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 20px; font-weight: 460; }
+    .layer { fill: var(--muted); font-size: 21px; font-weight: 640; }
+    .stage { fill: var(--blue); font-size: 18px; font-weight: 640; }
+    .mono { font-family: Consolas, Menlo, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+      <path class="junction" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="746" rx="23"/>
+  <text class="heading" x="43" y="61">System architecture</text>
+  <text class="detail" x="44" y="98">Implemented components along the research workflow</text>
+  <path class="rule" d="M44 116H1155M160 137V702"/>
+
+  <g>
+    <text class="layer" x="44" y="174">Entry</text>
+    <text class="layer" x="44" y="270">Control</text>
+    <text class="layer" x="44" y="444">Execution</text>
+    <text class="layer" x="44" y="630">Evidence</text>
+  </g>
+
+  <g class="route">
+    <path d="M512 207V242" marker-end="url(#arrow)"/>
+    <path d="M829 296H873" stroke-dasharray="4 5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <path d="M674 350V390H347V414" marker-end="url(#arrow)"/>
+    <path d="M674 390V414" marker-end="url(#arrow)"/>
+    <path d="M674 390H1001V414" marker-end="url(#arrow)"/>
+    <path d="M347 541V570H1001V541"/>
+    <path d="M674 541V603" marker-end="url(#arrow)"/>
+  </g>
+  <circle class="junction" cx="674" cy="390" r="4"/>
+  <circle class="junction" cx="674" cy="570" r="4"/>
+
+  <rect class="card" x="195" y="137" width="628" height="70" rx="11"/>
+  <text class="name" x="219" y="163">CLI and workflow inputs</text>
+  <text class="detail" x="219" y="194">Markdown or JSON plans  /  Built-in FHS study</text>
+
+  <rect class="card" x="195" y="242" width="628" height="108" rx="11"/>
+  <text class="name" x="219" y="275">Workflow scheduler</text>
+  <rect class="blue-box" x="218" y="292" width="153" height="36" rx="5"/>
+  <rect class="blue-box" x="382" y="292" width="207" height="36" rx="5"/>
+  <rect class="blue-box" x="600" y="292" width="199" height="36" rx="5"/>
+  <text class="stage" x="231" y="316">Plan validation</text>
+  <text class="stage" x="396" y="316">Dependencies, budgets</text>
+  <text class="stage" x="614" y="316">Approvals, resume</text>
+
+  <rect class="teal-box" x="879" y="242" width="276" height="108" rx="11"/>
+  <text class="name teal-text" x="898" y="269">Project memory</text>
+  <text class="detail" x="898" y="301">Scoped SQLite recall</text>
+  <text class="detail" x="898" y="331">Approved capture</text>
+
+  <rect class="card" x="195" y="414" width="305" height="127" rx="11"/>
+  <rect class="card" x="522" y="414" width="305" height="127" rx="11"/>
+  <rect class="card" x="849" y="414" width="305" height="127" rx="11"/>
+  <path class="blue-box" d="M196 425Q196 415 206 415H489Q499 415 499 425V457H196Z"/>
+  <path class="teal-box" d="M523 425Q523 415 533 415H816Q826 415 826 425V457H523Z"/>
+  <path class="gold-box" d="M850 425Q850 415 860 415H1143Q1153 415 1153 425V457H850Z"/>
+  <text class="name blue-text" x="214" y="445">Agent execution</text>
+  <text class="name teal-text" x="541" y="445">Local science</text>
+  <text class="name gold-text" x="868" y="445">Docker actions</text>
+  <text class="detail" x="214" y="485">Pinned Git worktrees</text>
+  <text class="detail" x="214" y="514">Codex / Claude / Antigravity</text>
+  <text class="detail" x="541" y="485">Reproduction and analysis</text>
+  <text class="detail" x="541" y="514">Evidence checks and scoring</text>
+  <text class="detail" x="868" y="485">Approved tool versions</text>
+  <text class="detail" x="868" y="514">Candidate and scorer isolated</text>
+
+  <rect class="card" x="195" y="603" width="959" height="98" rx="11"/>
+  <text class="name" x="219" y="640">Run state and evidence</text>
+  <text class="detail" x="219" y="674">Checkpoints, logs, reports and artifact hashes</text>
+  <rect class="blue-box" x="920" y="628" width="210" height="42" rx="5"/>
+  <text class="stage mono" text-anchor="middle" x="1025" y="655">.phyaos/runs/</text>
+</svg>
