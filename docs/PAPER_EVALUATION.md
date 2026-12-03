@@ -51,7 +51,11 @@ report = evaluate_paper_attempt(
 
 ## 本地证据字节核验
 
-设定 `evidence_root` 时，每条已提交的 `measured` 和 `resource_limit` 记录都需对应 `ROOT/<evidence_sha256>` 下的常规文件。文件名使用小写的 64 位十六进制摘要且省略扩展名。可选指标的记录也需要证据。评估使用原始文件字节计算 SHA-256，拒绝缺失、摘要不符、链接、重解析点及非常规文件。
+```sh
+python -m phyaos paper assess frozen-rubric.json attempt.json --sha256 PINNED_RUBRIC_SHA256 --evidence-root measurement-evidence
+```
+
+设定 `evidence_root` 时，每条已提交的 `measured` 和 `resource_limit` 记录都需对应 `ROOT/<evidence_sha256>` 下的常规文件。文件名使用小写的 64 位十六进制摘要且省略扩展名。可选指标的记录也需要证据。评估使用原始文件字节计算 SHA-256，拒绝缺失、摘要不符、符号链接、重解析点及非常规文件。
 
 ```python
 from pathlib import Path

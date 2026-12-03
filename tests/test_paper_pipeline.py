@@ -1,3 +1,4 @@
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -63,3 +64,20 @@ class PaperPipelineTests(TestCase):
         self.assertEqual(self.cli("assess", rubric_path, attempt, "--sha256", rubric_pin)["status"], "fully")
         error = self.cli("assess", rubric_path, attempt, "--sha256", "b" * 64, expected=2)
         self.assertIn("pinned SHA-256", error)
+
+        evidence_root = self.root / "local-evidence"
+        evidence_root.mkdir()
+        evidence = b'{"measured_energy_ev": 0.0}\n'
+        digest = sha256(evidence).hexdigest()
+        artifact = evidence_root / digest
+        artifact.write_bytes(evidence)
+        verified_attempt = json.loads(attempt.read_text(encoding="utf-8"))
+        verified_attempt["measurements"][0]["evidence_sha256"] = digest
+        attempt.write_text(json.dumps(verified_attempt), encoding="utf-8")
+        command = ("assess", rubric_path, attempt, "--sha256", rubric_pin, "--evidence-root", evidence_root)
+        verified = self.cli(*command)
+        self.assertEqual(verified["status"], "fully")
+        self.assertEqual(verified["evidence_verification"], {"mode": "local_sha256", "files": 1})
+        artifact.write_bytes(evidence.replace(b"0.0", b"1.0"))
+        error = self.cli(*command, expected=2)
+        self.assertIn("SHA-256", error)

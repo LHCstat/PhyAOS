@@ -25,6 +25,7 @@ def add_paper_commands(commands):
     assess.add_argument("rubric", type=Path)
     assess.add_argument("attempt", type=Path)
     assess.add_argument("--sha256", required=True, help="independently recorded frozen rubric SHA-256")
+    assess.add_argument("--evidence-root", type=Path, help="verify local artifacts stored by SHA-256 filename")
 
 
 def _read_assessment(path):
@@ -41,7 +42,7 @@ def run_paper_command(args):
             from .paper_evaluation import evaluate_paper_attempt
 
             return evaluate_paper_attempt(_read_assessment(args.rubric), _read_assessment(args.attempt),
-                                          expected_rubric_sha256=args.sha256)
+                                          expected_rubric_sha256=args.sha256, evidence_root=args.evidence_root)
     from .paper_intake import freeze_paper_manifest, verify_paper_manifest
 
     manifest = load_json(args.manifest.read_text(encoding="utf-8-sig"), unique_keys=True)
