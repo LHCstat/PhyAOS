@@ -1,10 +1,11 @@
 """Validate a provider-neutral research planning handoff offline."""
 
 from hashlib import sha256
+from math import isfinite
 import re
 
 from .experiment_runner import load_json
-from .research_plan import MAX_PLAN_BYTES, validate_execution_plan, validate_plan_controls
+from .research_plan import MAX_PLAN_BYTES, load_plan_json, validate_execution_plan, validate_plan_controls
 from .research_workflow import ACTION_APPROVAL_ERRORS, ACTIONS, canonical, digest, validate_workflow_actions
 
 
@@ -12,6 +13,9 @@ _SHA256 = re.compile(r"[a-f0-9]{64}")
 _REQUEST_FIELDS = {"schema_version", "goal", "project", "max_seconds", "parallelism", "actions", "request_sha256"}
 _PROPOSAL_FIELDS = {"schema_version", "request_sha256", "steps"}
 _ADOPTION_FIELDS = {"schema_version", "request_sha256", "proposal_sha256", "plan_sha256", "plan"}
+_EVALUATION_FIELDS = {"schema_version", "plan_sha256", "status", "feedback"}
+MAX_EVALUATION_BYTES = 65536
+_MAX_FEEDBACK_BYTES = 4096
 
 
 def _canonical_document(value, label):
@@ -80,6 +84,13 @@ def _validate_plan_actions(plan):
                 raise ValueError("Workflow memory recall is limited to its own project")
 
 
+def _validate_request_actions(plan, request):
+    allowed = {row["name"] for row in request["actions"]}
+    for step in plan["steps"]:
+        if step["action"] not in allowed:
+            raise ValueError(f"Step {step['id']!r} uses an action outside the allowed list")
+
+
 def adopt_planning_proposal(request, proposal, *, expected_request_sha256) -> dict:
     """Bind and validate a proposal for manual handoff to the scheduler."""
     frozen = _verify_request(request, expected_request_sha256)
@@ -94,10 +105,7 @@ def adopt_planning_proposal(request, proposal, *, expected_request_sha256) -> di
         "schema_version": 1, "description": frozen["goal"], "project": frozen["project"],
         "max_seconds": frozen["max_seconds"], "parallelism": frozen["parallelism"], "steps": proposal["steps"],
     })
-    allowed = {row["name"] for row in frozen["actions"]}
-    for step in plan["steps"]:
-        if step["action"] not in allowed:
-            raise ValueError(f"Step {step['id']!r} uses an action outside the allowed list")
+    _validate_request_actions(plan, frozen)
     _validate_plan_actions(plan)
     adoption = {
         "schema_version": 1, "request_sha256": frozen["request_sha256"],
@@ -129,3 +137,70 @@ def validate_adopted_plan(adoption, *, expected_plan_sha256) -> dict:
         raise ValueError("Planning adoption does not match the expected execution plan pin")
     _validate_plan_actions(plan)
     return plan
+
+
+def _verify_evaluator_feedback(feedback_bytes, pin, plan_pin):
+    if not isinstance(pin, str) or not _SHA256.fullmatch(pin):
+        raise ValueError("Expected evaluation pin must be a SHA-256 digest")
+    if not isinstance(feedback_bytes, bytes) or not 1 <= len(feedback_bytes) <= MAX_EVALUATION_BYTES:
+        raise ValueError(f"Expected between 1 and {MAX_EVALUATION_BYTES} bytes from the evaluation file")
+    if sha256(feedback_bytes).hexdigest() != pin:
+        raise ValueError("The evaluation file does not match the expected pin")
+    try:
+        evaluation = load_plan_json(feedback_bytes.decode("utf-8-sig"))
+    except ValueError as error:
+        raise ValueError(f"Invalid evaluation file: {error}") from error
+    if not isinstance(evaluation, dict) or evaluation.keys() != _EVALUATION_FIELDS:
+        raise ValueError("Invalid evaluation fields")
+    if type(evaluation["schema_version"]) is not int or evaluation["schema_version"] != 1:
+        raise ValueError("The evaluation schema_version must be the integer 1")
+    if evaluation["plan_sha256"] != plan_pin:
+        raise ValueError("The evaluation belongs to a different execution plan")
+    if evaluation["status"] not in ("satisfied", "revise"):
+        raise ValueError("The evaluation status must be satisfied or revise")
+    feedback = evaluation["feedback"]
+    if not isinstance(feedback, str) or not feedback.strip() or "\0" in feedback:
+        raise ValueError("The evaluation feedback must be nonempty text without NUL characters")
+    if len(feedback.encode("utf-8")) > _MAX_FEEDBACK_BYTES:
+        raise ValueError(f"The evaluation feedback exceeds the {_MAX_FEEDBACK_BYTES}-byte size limit")
+    return evaluation
+
+
+def revise_planning_request(
+    request, adoption, feedback_bytes, *,
+    expected_request_sha256, expected_plan_sha256, expected_feedback_sha256,
+    remaining_seconds, remaining_rounds,
+) -> dict:
+    """Prepare a next-round request offline from independently pinned feedback."""
+    frozen = _verify_request(request, expected_request_sha256)
+    plan = validate_adopted_plan(adoption, expected_plan_sha256=expected_plan_sha256)
+    controls = ("project", "max_seconds", "parallelism")
+    if (adoption["request_sha256"] != frozen["request_sha256"] or plan["description"] != frozen["goal"]
+            or any(plan[field] != frozen[field] for field in controls)):
+        raise ValueError("Adopted plan does not match the frozen planning request")
+    _validate_request_actions(plan, frozen)
+    evaluation = _verify_evaluator_feedback(feedback_bytes, expected_feedback_sha256, expected_plan_sha256)
+    if (type(remaining_seconds) not in (int, float) or remaining_seconds < 0
+            or isinstance(remaining_seconds, float) and not isfinite(remaining_seconds)):
+        raise ValueError("Remaining seconds must be a finite non-negative number")
+    if type(remaining_rounds) is not int or remaining_rounds < 0:
+        raise ValueError("Remaining rounds must be a non-negative integer")
+
+    next_request = None
+    if evaluation["status"] == "satisfied":
+        status = "satisfied"
+    elif remaining_seconds == 0 or remaining_rounds == 0:
+        status = "budget_exhausted"
+    else:
+        goal = f"{frozen['goal']}\n\nIndependent evaluator feedback for plan {expected_plan_sha256}\n"
+        next_request = prepare_planning_request(
+            goal + evaluation["feedback"], frozen["project"],
+            allowed_actions=[row["name"] for row in frozen["actions"]],
+            max_seconds=min(remaining_seconds, frozen["max_seconds"]), parallelism=frozen["parallelism"],
+        )
+        status = "next_round"
+    return {
+        "schema_version": 1, "request_sha256": expected_request_sha256, "plan_sha256": expected_plan_sha256,
+        "evaluation_sha256": expected_feedback_sha256, "remaining_seconds": remaining_seconds,
+        "remaining_rounds": remaining_rounds, "status": status, "next_request": next_request,
+    }

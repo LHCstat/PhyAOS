@@ -59,3 +59,26 @@ result = ResearchWorkflow(Path(".phyaos/runs")).run(plan)
 规划文件上限为 1 MiB，计划 JSON 最深 32 层。采用记录额外包含一层外部对象。CLI 使用紧凑的规范化 JSON 输出，保存后可直接读回。
 
 需要审批的动作仍在运行时等待审批。若选择 `agent-run`，调度器还要求独立的操作者许可和调用额度。若采用依赖输出指定记忆项目，调度器会在解析输入后核对该项目与工作流的项目一致。
+
+## 依据独立评价发起下一轮
+
+独立评价方保存 UTF-8 JSON 文件，包含整数 `schema_version: 1`、上轮的 `plan_sha256`、`status` 和 `feedback`。评价状态为 `satisfied` 或 `revise`。评价方应在规划前确认反馈可提供给下一轮规划器。文件上限为 64 KiB，反馈为最多 4096 UTF-8 字节的非空文本。
+
+```python
+from phyaos.research_planning import revise_planning_request
+
+revision = revise_planning_request(
+    request,
+    adoption,
+    evaluation_path.read_bytes(),
+    expected_request_sha256=request_pin,
+    expected_plan_sha256=plan_pin,
+    expected_feedback_sha256=evaluation_file_pin,
+    remaining_seconds=60,
+    remaining_rounds=2,
+)
+```
+
+修订记录保存独立的请求摘要、计划摘要、评价文件原始字节的 SHA-256 和操作者提供的剩余分配。若评价已满足目标，返回 `satisfied`。若需要修订但剩余时间或轮数为零，返回 `budget_exhausted`。两种情况下 `next_request` 都为空。
+
+若需要修订且有剩余分配，返回 `next_round`。将 `next_request` 交给既有的提议与审核流程。子请求沿用原项目、动作范围及并行上限，时间上限取上轮与剩余分配的较小值，目标附上已审核反馈与上轮计划摘要。轮次与总时限的剩余分配由操作者提供，各轮执行仍由调度器执行自身的预算约束。
