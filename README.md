@@ -1,33 +1,100 @@
 # PhyAOS
 
-PhyAOS 是面向计算物理的模型无关 Agent 框架，提供隔离执行、项目记忆、独立实验评价、材料学 Skills 和经过审批的工具库。[项目架构](docs/ARCHITECTURE.md) · [开发与验收记录](PROJECT_STATE.md) · [版本变更](CHANGELOG.md)
+PhyAOS 是面向计算物理的模型无关 Agent 框架。它将数值复现、材料数据分析和工具调用编排为可恢复的科研工作流，并为每次计算保存输入、版本、评价结果和来源。支持 Codex CLI、Claude Code 和 Antigravity，也可在本机独立执行数值示例。 [开发与验收记录](PROJECT_STATE.md) · [版本变更](CHANGELOG.md)
+
+[快速开始](#快速开始) · [科研工作流](#科研工作流) · [物理规律发现](#自动发现物理规律) · [论文复现](#计算物理论文复现) · [PhyBench](#phybench) · [科研工具工厂](#科研工具工厂) · [验证](#验证)
+
+## 架构总览
+
+```mermaid
+flowchart TD
+    accTitle: PhyAOS 架构总览
+    Task["科研任务、计算数据或论文"] --> CLI["PhyAOS CLI"]
+    CLI --> Flow["工作流调度 · 依赖、审批与恢复"]
+    CLI --> Direct["单项命令 · Agent、分析与工具"]
+    Flow --> Compute["本地计算与独立评价"]
+    Flow --> Agents["Agent 适配器 · Codex、Claude Code、Antigravity"]
+    Flow --> Tools["已批准工具 · 固定版本与 Docker"]
+    Direct --> Compute
+    Direct --> Agents
+    Direct --> Tools
+    Flow <-->|项目上下文与结果| Memory[("SQLite 项目记忆")]
+    Compute --> Evidence[("本地证据 · 日志、报告与 SHA-256")]
+    Agents --> Evidence
+    Tools --> Evidence
+```
+
+按任务选择入口。带依赖与审批的研究用 `research`，单次 Agent 任务用 `run`，专项分析可直接调用相应命令。执行和证据默认保存在 `.phyaos/runs/`。 [模块与数据契约](docs/ARCHITECTURE.md)
 
 ## 快速开始
 
-科研工作流、共享记忆和后端能力诊断见 [Research Workflow](docs/RESEARCH_WORKFLOW.md) · [Memory Service](docs/MEMORY_SERVICE.md) · [Backend Capabilities](docs/BACKEND_CAPABILITIES.md)。
+准备 Git 与 Python 3.11、3.12 或 3.13，从 `main` 克隆项目并创建虚拟环境。
 
-从统一开发分支克隆项目，使用 Python 3.11、3.12 或 3.13 和 Git。以下命令适用于 Linux shell 和 Windows PowerShell。Windows 可将 `.venv` 的 Python 路径替换为 `.venv/Scripts/python.exe`。
-
-~~~sh
+```sh
 git clone --branch main https://github.com/LHCstat/PhyAOS.git
 cd PhyAOS
 python -m venv .venv
-.venv/bin/python -m pip install -e ".[all]"
-.venv/bin/python -m phyaos --version
-.venv/bin/python -m phyaos reproduce fhs-2005
-~~~
+```
 
-复现示例在本机运行，返回报告目录和验收结果，无需登录 Agent。将 `.venv` 放入当前终端的 PATH，便可直接使用下文的 `python` 或安装生成的 `phyaos` 命令。`python -m pip install .` 提供基础运行时。`[all]` 包含 Skills、科研和工具依赖，Julia 支持的 PySR 可通过 `.[all,pysr]` 单独启用。
+首次体验可运行 FHS 2005 陈数复现。工作流会执行本地数值计算，再独立验证归档。这条路径只需要安装科研依赖。
 
-真实 Agent 示例需要 PATH 上已认证的 `codex`、`claude` 或 `agy`，可消耗所选账户额度。选择其中一个后端执行。`--repo` 指向有至少一个提交的 Git checkout。
+**Linux**
+
+```bash
+.venv/bin/python -m pip install -e ".[research]"
+.venv/bin/python -m phyaos research examples/research/fhs-goal.md
+```
+
+**Windows PowerShell**
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[research]"
+.\.venv\Scripts\python.exe -m phyaos research examples/research/fhs-goal.md
+```
+
+命令返回包含 `directory` 与 `status` 的 JSON。打开 `directory` 下的 `report.md` 查看每步状态与证据。下文使用 `python` 表示当前虚拟环境的 Python。基础安装使用 `python -m pip install .`。可选依赖按用途安装，`.[all]` 包含 `skills`、`research`、`tools` 和 `papers`。Julia 支持的 PySR 与 MCP 传输依赖分别通过 `.[pysr]` 和 `.[mcp]` 安装。
+
+### 选择 Agent 后端
+
+先用 `backend doctor` 检查 PATH 上能否找到本机后端。真实运行需要相应 CLI 已认证，并消耗所选账户的额度。选择其中一个后端执行，`--repo` 指向有至少一个提交的 Git checkout。
 
 ~~~sh
+python -m phyaos backend doctor
 python -m phyaos run examples/smoke.md --backend codex --repo .
 python -m phyaos run examples/smoke.md --backend claude --repo .
 python -m phyaos run examples/smoke.md --backend antigravity --repo .
 ~~~
 
-兼容性、Docker 主机要求和验收命令见 [验证](#验证)。
+后端能力与运行条件见 [Backend Capabilities](docs/BACKEND_CAPABILITIES.md) · [验证](#验证)。
+
+## 科研工作流
+
+已有显式计划时可直接运行 `research`。一般科研目标可用 `research-plan prepare` 冻结允许的动作、并行度和时间上限，然后用 `research-plan adopt` 审核外部规划器提供的步骤。需要后续迭代时，`research-plan revise` 核对上一轮采用记录与独立评价的摘要，按剩余时间和轮次生成下一轮请求。
+
+```mermaid
+flowchart TD
+    accTitle: 科研计划的执行、审批与修订
+    Goal["一般目标 · 冻结请求与审核计划"] --> Plan["冻结的执行计划"]
+    Input["显式 Markdown 计划或 FHS 示例"] --> Plan
+    Plan --> Steps["按依赖执行并保存状态"]
+    Steps --> Review["遇到审批步骤时暂停"]
+    Review -->|批准后恢复| Steps
+    Steps --> Evidence["工作流报告与运行证据"]
+    Evidence --> Score["独立评价"]
+    Score --> Revise{"需要修订且有剩余额度？"}
+    Revise -->|是| Next["生成下一轮规划请求"]
+    Revise -->|达标或额度用尽| Stop["结束本轮规划交接"]
+    Next --> Goal
+```
+
+`examples/research/fhs.md` 演示显式计划和审批恢复。第一次运行会复现论文、验证归档，并在 `review` 步骤暂停。检查报告后用同一计划批准该步骤，已完成步骤会复用上一次结果。
+
+```sh
+python -m phyaos research examples/research/fhs.md
+python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEWER
+```
+
+使用实际审核者名称替换 `LOCAL_REVIEWER`。涉及真实 Agent 时，操作者通过 `--agent-backend` 与 `--max-agent-invocations` 提供许可，并审批对应步骤。 [计划与恢复](docs/RESEARCH_WORKFLOW.md) · [准备、采用和修订命令](docs/RESEARCH_PLANNING.md)
 
 ## 运行和恢复
 
@@ -42,7 +109,23 @@ python -m phyaos run examples/smoke.md --backend antigravity --repo .
 
 ## AutoResearch
 
-optimize 先评估已有版本，再让指定 Agent 在独立 worktree 中修改候选。独立评价程序使用预测结果和运行时间打分。训练分数严格改善且达到设定阈值时，候选才成为下一轮起点。可选留出集在搜索后评估原始版与入选版，若入选版退步或无法成功评分，则交付已通过留出评估的原始版。
+`optimize` 先评估已有版本，再让指定 Agent 在独立 worktree 中修改候选。独立评价程序可使用预测结果和运行时间打分。训练分数严格改善、达到设定阈值且通过次指标约束时，候选才成为下一轮起点。
+
+```mermaid
+flowchart TD
+    accTitle: AutoResearch 的候选筛选与留出验证
+    Base["已提交的实验基线"] --> Candidate["Agent 生成候选"]
+    Candidate --> Train["独立评分器评估训练用例"]
+    Train --> Select["按主分数与次指标筛选"]
+    Select -->|预算尚有余量| Candidate
+    Select -->|搜索结束| Final["原始版与入选版"]
+    Holdout["可选留出用例"] --> Check["最终留出比较"]
+    Final -->|已配置留出集| Check
+    Final -->|未配置留出集| Output["实验版本、评分与报告"]
+    Check --> Output
+```
+
+使用留出集时，若入选版退步或无法成功评分，`optimize` 会交付通过留出评估的原始版。
 
 ~~~sh
 python -m phyaos optimize examples/autoresearch/problem.md --backend claude --repo . --experiment examples/autoresearch/experiment.py --evaluator examples/autoresearch/evaluate.py --train-cases examples/autoresearch/train.json --holdout-cases examples/autoresearch/holdout.json --iterations 2 --budget 180 --trust-local-code
@@ -80,6 +163,16 @@ python -m phyaos skill publish EVALUATION_ID --reviewed-by REVIEWER
 
 使用 memory record 将本地 Markdown 观察、任务或决策保存到按项目隔离的 SQLite 数据库。每条记录必须有来源，例如文件路径、Git 提交或 phyaos 运行 ID。
 
+```mermaid
+flowchart LR
+    accTitle: 同一项目中的记忆接力
+    Note["带来源的研究记录"] --> DB[("项目记忆")]
+    Run["已归档的 Agent 结果"] --> Review["预览与审批候选"]
+    Review --> DB
+    DB --> Recall["检索或导出交接记录"]
+    Recall --> Next["同项目的后续工作流或 Agent"]
+```
+
 ~~~sh
 python -m phyaos memory record study-a task next-step progress.md --source run:RUN_ID
 python -m phyaos memory search study-a --query 离子收敛
@@ -93,6 +186,8 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 - 文本检索使用 SQLite FTS5，可按中文短语进行部分匹配。记录和查找也可带 --model MODEL --vector FILE。FILE 为 JSON 数组，由调用方用同一嵌入模型生成。余弦排序在本地执行。
 - handoff 优先输出冲突、待办和决策。字符预算不足时尽量保留冲突组的所有记录 ID 与来源。--output 创建新的 UTF-8 Markdown 文件，可将该文件作为 phyaos run 的任务输入。
 
+工作流可用 `memory-capture` 审批并登记来自已归档结果的记忆候选。可选的本地 MCP 服务提供只读检索。 [共享记忆与 MCP](docs/MEMORY_SERVICE.md) · [工作流记忆审批](docs/RESEARCH_WORKFLOW.md#审批并保存项目记忆)
+
 ## 计算材料学技能库
 
 每个 Skill 都提供可加载的 SKILL.md、独立运行的检查脚本和可复跑用例。[技能目录和用法](skills/materials/README.md)
@@ -102,6 +197,18 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 `discover` 从周期 Ni–O 结构计算氧空位距离、局部 Ni–O–Ni 键角、配位和键长畸变。它按训练超胞族整组交叉验证筛选能量公式，对未见超胞族输出误差和恒定能量基线。在提供未标注构型时，报告也会列出候选模型的预测分歧及超出训练范围的特征。
 
 `materials-import` 可以从明确列出本地文件、计算协议和结构等价关系的清单审计 VASP 与 Wannier90 输入，再生成可交给 `discover` 的数据集。 [材料数据清单与用法](docs/MATERIALS_DATA.md)
+
+```mermaid
+flowchart TD
+    accTitle: 材料数据的分组验证与模型比较
+    Inputs["VASP 和 Wannier90 本地数据"] --> Import["审计数据来源与计算协议"]
+    Import --> Groups["按独立超胞族拆分"]
+    Groups --> Training["训练族 · 特征与整组交叉验证"]
+    Groups --> Held["留出族 · 独立误差评估"]
+    Training --> Models["候选公式与物理基线"]
+    Models --> Held
+    Held --> Report["误差、分组结果与预测分歧"]
+```
 
 ~~~sh
 python -m pip install -e ".[research]"
@@ -135,6 +242,44 @@ python -m phyaos verify-reproduction .phyaos/runs/reproductions/RUN_ID
 
 指定 `--review-backend claude` 等可用后端可添加只读 Agent 复核，回执绑定本次证据摘要。也可用 `--materials-dataset` 附上 13 的数据集分析，用 `--slurm-evidence` 附上本地 Slurm 记账副本。后者使用 `job_id` 和以 `observed_at` 排序的 `observations`，每次观测包含复制的 `records`。调度状态单独保存，论文结论由数值评价确定。
 
+### 复核其他论文的证据
+
+用 `paper freeze` 固定来源，再用 `paper extract` 提取本地 PDF 或纯文本，并用 `paper freeze-claims` 把拟议主张锚定到原文片段。评价方用 `paper freeze-rubric` 固定数值、单位及容差。提交测量记录后，`paper assess` 给出分项与整体结果，并可通过 `--evidence-root` 核对测量文件的实际字节。
+
+```mermaid
+flowchart TD
+    accTitle: 从论文来源到量化评价
+    Sources["论文、补充材料、代码与数据"] --> Freeze["冻结来源清单与 SHA-256"]
+    Freeze --> Read["提取本地文档文本"]
+    Read --> Claims["将拟议主张绑定到原文片段"]
+    Freeze --> Rubric["评价方冻结指标、单位与容差"]
+    Claims -.->|参考主张和证据| Rubric
+    Rubric --> Score["按独立摘要评估"]
+    Measurements["提交的测量与原始文件"] --> Score
+    Score --> Report["分项结果与证据核验记录"]
+```
+
+PDF 文本提取使用 `.[papers]`。使用已有 DOI 或 arXiv ID 可登记来源，本地提取需要提供取得的文件。 [来源清单](docs/PAPER_INTAKE.md) · [原文主张](docs/PAPER_CLAIMS.md) · [量化评估](docs/PAPER_EVALUATION.md)
+
+## PhyBench
+
+PhyBench 在固定模型版本、预算、权限、任务与种子下比较实验组。执行器运行派发请求，评分方使用绑定到同次运行的规则独立评分。比较报告保留失败、缺测、预算超限及退步情况。
+
+```mermaid
+flowchart TD
+    accTitle: PhyBench 派发、独立评分与配对比较
+    Manifest["冻结实验清单"] --> Plan["按组、任务与种子派发"]
+    Plan --> Run["候选执行器运行"]
+    Manifest --> Rules["评分端获取冻结规则"]
+    Plan --> Rules
+    Run --> Score["独立评分"]
+    Rules --> Score
+    Score --> Record["登记评分原件与运行摘要"]
+    Record --> Compare["同任务、同种子的配对报告"]
+```
+
+`bench freeze` 固定清单，`bench plan` 生成派发请求，`bench evaluator-request` 在评分端复验请求并取得规则。随后用 `bench record` 绑定评分文件，用 `bench compare` 聚合结果。 [输入示例与完整命令](docs/PHYBENCH.md)
+
 ## 科学假设竞争
 
 ~~~sh
@@ -152,6 +297,18 @@ python -m phyaos arena examples/hypothesis_arena/oxygen_vacancy.json
 ## 科研工具工厂
 
 工具在同一个 JSON 输入和输出协议中声明接口。先登记已有脚本，或用 `tool propose MANIFEST NEED --backend claude` 交给 Agent 在独立 Git 工作树编写。生成工作树只交付已冻结的接口和空候选，验收用例由操作者独立保存。[周期配位示例](examples/tool_factory/)
+
+```mermaid
+flowchart TD
+    accTitle: 科研工具的审批、发现与调用
+    Draft["工具草案与 JSON Schema"] --> Test["Docker 内独立评测训练与留出用例"]
+    Test -->|用例通过| Review["人工审核评价与权限"]
+    Review --> Registry[("已发布版本")]
+    Task["任务、输入与版本允许名单"] --> Match{"唯一匹配？"}
+    Registry --> Match
+    Match -->|是| Run["复验选择与版本后隔离调用"]
+    Match -->|缺少匹配或并列| Report["返回发现报告"]
+```
 
 ~~~sh
 python -m pip install -e ".[tools]"
@@ -184,7 +341,7 @@ python -m phyaos.tool_mcp --state-dir .phyaos/runs --allow periodic-coordination
 ## 验证
 
 ~~~sh
-python -m pip install -e ".[all,dev]"
+python -m pip install -e ".[all,dev,mcp]"
 python -m unittest discover -s tests -v
 ~~~
 
@@ -193,3 +350,14 @@ python -m unittest discover -s tests -v
 真实容器测试要求可用的 Docker 引擎和预先拉取的 Linux Python 镜像。将 `PHYAOS_DOCKER_TEST_IMAGE` 设为该镜像引用后重新运行测试。没有该变量时真实 Docker 用例会跳过。当前真实 Docker 证据来自 Ubuntu，Windows Docker 仍待验证。
 
 早期真实只读测试覆盖 Codex CLI 0.166.0、Claude Code 2.1.314 与 Antigravity CLI 1.5.20。需各自的本地登录和宿主权限。写权限与进程回收按后端及操作系统记录。支持范围、项目许可核查及发布步骤见 [开发记录](PROJECT_STATE.md) · [发布指南](docs/RELEASE.md)。
+
+## 开发进度
+
+| 阶段 | 已有证据 | 待验收 |
+| --- | --- | --- |
+| A · 基线与发布 | `v0.2.0` 已发布，安装、跨平台 CI 和材料数据审计通过工程验收 | 真实材料数据的独立超胞留出验证 |
+| B · 科研编排 | 离线工作流、规划修订、记忆审批与采集通过独立验收 | 三个真实后端的接力与跨轮预算执行 |
+| C · 复现、评测与工具 | 已验收论文证据接口、PhyBench 离线对照和真实 Linux Docker 工具工作流。五篇盲测的参考侧通过独立复核 | 盲测候选执行、评分与 PhyBench 实际对照 |
+| D · 控制台 | 见路线与依赖记录 | 控制台与系统端到端科研验收 |
+
+源码开发、提交、测试范围和剩余限制集中记录于 [PROJECT_STATE.md](PROJECT_STATE.md)。
