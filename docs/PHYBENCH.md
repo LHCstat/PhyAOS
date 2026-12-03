@@ -46,9 +46,10 @@ v1 清单可以用以下合成场景查看字段形状。
 ```sh
 python -m phyaos bench plan frozen.json --sha256 PINNED_MANIFEST_SHA256 > run-requests.json
 python -m phyaos bench evaluator-request frozen.json one-run.json --sha256 PINNED_MANIFEST_SHA256
+python -m phyaos bench record frozen.json one-run.json observation.json --sha256 PINNED_MANIFEST_SHA256 > scored-row.json
 ```
 
-调度方从 `run-requests.json` 中选取一条独立请求存入 `one-run.json`。评分请求含评分规则，只提供给独立评分器。CLI 拒绝读取会改变十进制数值的 JSON 浮点字面量。
+调度方从 `run-requests.json` 中选取一条独立请求存入 `one-run.json`。评分请求含评分规则，只提供给独立评分器。保存评分器输出的原始字节为 `observation.json`，将已绑定的结果行汇总为供 `bench compare` 读取的 JSON 数组。CLI 拒绝读取会改变十进制数值的 JSON 浮点字面量。
 
 ```python
 from phyaos.phybench import evaluation_request, plan_runs

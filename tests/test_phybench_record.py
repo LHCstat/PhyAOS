@@ -91,6 +91,10 @@ class PhyBenchRecordTests(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, "failure reason"):
                 self.record(self.native, self.encode({"run_sha256": self.native["run_sha256"], "status": "timed_out",
                                                      "metrics": {}, "failure_reason": reason}))
+        invalid_unicode = json.dumps({"run_sha256": self.native["run_sha256"], "status": "timed_out",
+                                      "metrics": {}, "failure_reason": "\ud800"}).encode("ascii")
+        with self.assertRaisesRegex(ValueError, "failure reason"):
+            self.record(self.native, invalid_unicode)
 
     def test_rejects_invalid_duplicate_inexact_and_oversized_json(self):
         raw = self.encode(self.observation(self.native))

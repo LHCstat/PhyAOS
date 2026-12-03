@@ -37,6 +37,10 @@ def _members(value, required, field, optional=()):
 def _text(value, field, *, limit=200):
     if not isinstance(value, str) or not value or value != value.strip() or len(value) > limit:
         raise ValueError(f"Invalid {field}")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"Invalid {field}: expected valid Unicode") from error
     return value
 
 
