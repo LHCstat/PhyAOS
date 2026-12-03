@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="568" viewBox="0 0 1200 568" role="img" aria-labelledby="title description">
+  <title id="title">Memory handoff</title>
+  <desc id="description">Workflow A saves approved memory candidates with provenance. Workflow B recalls the same project and freezes the context. Sharing the snapshot with an Agent requires explicit permission and step approval.</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: Aptos, "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="566" rx="23"/>
+  <text class="heading" x="43" y="59">Cross-Agent memory handoff</text>
+  <text class="detail" x="44" y="96">Two workflows use a project-scoped SQLite store</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="rule" d="M151 188V534" stroke-dasharray="5 5"/>
+  <path class="rule" d="M446 188V534" stroke-dasharray="5 5"/>
+  <path class="rule" d="M754 188V534" stroke-dasharray="5 5"/>
+  <path class="rule" d="M1049 188V534" stroke-dasharray="5 5"/>
+  <path class="route" d="M151 226H446" marker-end="url(#arrow)"/>
+  <path class="route" d="M446 268H151" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M151 310H446" marker-end="url(#arrow)"/>
+  <path class="route" d="M446 352H754" marker-end="url(#arrow)"/>
+  <path class="route" d="M151 394H1049" marker-end="url(#arrow)"/>
+  <path class="route" d="M1049 436H754" marker-end="url(#arrow)"/>
+  <path class="route" d="M754 478H1049" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M1049 510H1120V530H1049" marker-end="url(#arrow)"/>
+  <rect class="card blue" x="46" y="136" width="210" height="52" rx="8"/>
+  <text class="name blue-title" x="151" y="169" text-anchor="middle">Operator</text>
+  <rect class="card blue" x="341" y="136" width="210" height="52" rx="8"/>
+  <text class="name blue-title" x="446" y="169" text-anchor="middle">Workflow A</text>
+  <rect class="card blue" x="649" y="136" width="210" height="52" rx="8"/>
+  <text class="name blue-title" x="754" y="169" text-anchor="middle">Project memory</text>
+  <rect class="card blue" x="944" y="136" width="210" height="52" rx="8"/>
+  <text class="name blue-title" x="1049" y="169" text-anchor="middle">Workflow B</text>
+  <rect class="card teal" x="583" y="500" width="454" height="39" rx="7"/>
+  <text class="edge" x="298" y="218" text-anchor="middle">Start approved Agent run</text>
+  <text class="edge" x="298" y="260" text-anchor="middle">Preview archived candidates</text>
+  <text class="edge" x="298" y="302" text-anchor="middle">Approve memory capture</text>
+  <text class="edge" x="600" y="344" text-anchor="middle">Save entries and provenance</text>
+  <text class="edge" x="600" y="386" text-anchor="middle">Start workflow for the same project</text>
+  <text class="edge" x="901" y="428" text-anchor="middle">Recall scoped entries</text>
+  <text class="edge" x="901" y="470" text-anchor="middle">Return entries and sources</text>
+  <text class="edge" x="810" y="525" text-anchor="middle">Freeze context; share with explicit approval</text>
+</svg>

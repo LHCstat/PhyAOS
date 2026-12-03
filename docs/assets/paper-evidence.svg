@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="495" viewBox="0 0 1200 495" role="img" aria-labelledby="title description">
+  <title id="title">Paper evidence</title>
+  <desc id="description">Freeze a manifest, extract local text and anchor proposed claims. A reviewer supplies metrics, units and tolerances. Compare submitted measurements to that frozen rubric and verify recorded evidence.</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: Aptos, "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="493" rx="23"/>
+  <text class="heading" x="43" y="59">Paper evidence review</text>
+  <text class="detail" x="44" y="96">Tie claims to source text and evaluate submitted measurements</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 172H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 172H826" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 208V250" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M374 286H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 286H765" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 322V389" marker-end="url(#arrow)"/>
+  <rect class="card blue" x="44" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="164">Freeze sources</text>
+  <text class="detail" x="61" y="191">Manifest and artifact hashes</text>
+  <rect class="card base" x="435" y="136" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="452" y="164">Extract local text</text>
+  <text class="detail" x="452" y="191">PDF or plain-text source files</text>
+  <rect class="card base" x="826" y="136" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="843" y="164">Anchor proposed claims</text>
+  <text class="detail" x="843" y="191">Tie claims to source text spans</text>
+  <rect class="card base" x="44" y="250" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="61" y="278">Submit measurements</text>
+  <text class="detail" x="61" y="305">Evidence files if available</text>
+  <rect class="card gold" x="826" y="250" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="843" y="278">Freeze scoring rubric</text>
+  <text class="detail" x="843" y="305">Reviewer sets units and tolerances</text>
+  <rect class="card teal" x="435" y="250" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="278">Assess measurements</text>
+  <text class="detail" x="452" y="305">Apply frozen metrics and rules</text>
+  <rect class="card teal" x="435" y="389" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="417">Report itemized results</text>
+  <text class="detail" x="452" y="444">Record evidence verification</text>
+  <text class="edge" x="1002" y="235" text-anchor="start">Optional reference</text>
+</svg>

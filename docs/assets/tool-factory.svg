@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="506" viewBox="0 0 1200 506" role="img" aria-labelledby="title description">
+  <title id="title">Tool factory</title>
+  <desc id="description">Test a tool draft in Docker and approve a fixed version. Match inputs against explicitly allowed versions. Only a unique match passes revalidation and enters Docker execution.</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: Aptos, "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="504" rx="23"/>
+  <text class="heading" x="43" y="59">Tool Factory</text>
+  <text class="detail" x="44" y="96">Approve fixed versions before discovery and execution</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 172H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 172H826" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 208V264" marker-end="url(#arrow)"/>
+  <path class="route" d="M374 300H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 300H765" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 336V403" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 321H791V439H826" marker-end="url(#arrow)"/>
+  <rect class="card blue" x="44" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="164">Stage tool draft</text>
+  <text class="detail" x="61" y="191">Freeze code and JSON Schema</text>
+  <rect class="card teal" x="435" y="136" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="164">Evaluate in Docker</text>
+  <text class="detail" x="452" y="191">Run training and held-out cases</text>
+  <rect class="card gold" x="826" y="136" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="843" y="164">Approve and publish</text>
+  <text class="detail" x="843" y="191">Approve evaluation and rights</text>
+  <rect class="card base" x="44" y="264" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="61" y="292">Supply task and input</text>
+  <text class="detail" x="61" y="319">Declare approved version allowlist</text>
+  <rect class="card base" x="435" y="264" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="452" y="292">Check unique match</text>
+  <text class="detail" x="452" y="319">Rank within allowlist and Schema</text>
+  <rect class="card blue" x="826" y="264" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="843" y="292">Version registry</text>
+  <text class="detail" x="843" y="319">Published versions and evidence</text>
+  <rect class="card gold" x="435" y="403" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="452" y="431">Return discovery report</text>
+  <text class="detail" x="452" y="458">For no match or tied matches</text>
+  <rect class="card teal" x="826" y="403" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="843" y="431">Invoke in Docker</text>
+  <text class="detail" x="843" y="458">Revalidate input and selection</text>
+  <text class="edge" x="807" y="385" text-anchor="start">Unique match</text>
+</svg>

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="558" viewBox="0 0 1200 558" role="img" aria-labelledby="title description">
+  <title id="title">Research workflow</title>
+  <desc id="description">Explicit plans and adopted external plans enter the dependency scheduler. Eligible steps may wait for approval. Archived evidence can support an independently assessed request for another round.</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: Aptos, "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="556" rx="23"/>
+  <text class="heading" x="43" y="59">Research workflow</text>
+  <text class="detail" x="44" y="96">Plan validation, approval and evidence for the next round</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 172H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 172H765" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 208V228H209V251" marker-end="url(#arrow)"/>
+  <path class="route" d="M374 287H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 287H826" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 251V228H600"/>
+  <circle class="point" cx="600" cy="228" r="3.8"/>
+  <path class="route" d="M600 323V356" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M765 392H872V323" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 323V454" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 490H765" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M435 490H374" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <rect class="card blue" x="44" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="164">External planning</text>
+  <text class="detail" x="61" y="191">Prepare bounds and adopt plan</text>
+  <rect class="card blue" x="435" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="452" y="164">Validate the plan</text>
+  <text class="detail" x="452" y="191">Freeze actions and dependencies</text>
+  <rect class="card base" x="826" y="136" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="843" y="164">Direct input</text>
+  <text class="detail" x="843" y="191">Explicit plan or built-in FHS goal</text>
+  <rect class="card base" x="44" y="251" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="61" y="279">Schedule eligible steps</text>
+  <text class="detail" x="61" y="306">Check dependencies and conditions</text>
+  <rect class="card gold" x="435" y="251" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="452" y="279">Check approval</text>
+  <text class="detail" x="452" y="306">Continue if cleared</text>
+  <rect class="card blue" x="826" y="251" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="843" y="279">Execute step</text>
+  <text class="detail" x="843" y="306">Checkpoint each attempt</text>
+  <rect class="card gold" x="435" y="356" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="452" y="384">Review and resume</text>
+  <text class="detail" x="452" y="411">Operator approves the saved step</text>
+  <rect class="card teal" x="826" y="454" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="843" y="482">Archive evidence</text>
+  <text class="detail" x="843" y="509">Save reports and attempt records</text>
+  <rect class="card teal" x="435" y="454" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="482">Assess the evidence</text>
+  <text class="detail" x="452" y="509">Apply independent evaluation</text>
+  <rect class="card base" x="44" y="454" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="61" y="482">Request another round</text>
+  <text class="detail" x="61" y="509">If evaluation and budget permit</text>
+  <text class="edge" x="1001" y="237" text-anchor="start">More ready steps</text>
+  <text class="edge" x="1001" y="430" text-anchor="start">End of run</text>
+</svg>

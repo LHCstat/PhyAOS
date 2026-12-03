@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480" role="img" aria-labelledby="title description">
+  <title id="title">Materials validation</title>
+  <desc id="description">Audit local computation records and check the declared family split. Select a model by group cross-validation on training families. Compare the selected formula and physical baselines on independent held-out families.</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: Aptos, "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="478" rx="23"/>
+  <text class="heading" x="43" y="59">Materials discovery</text>
+  <text class="detail" x="44" y="96">Training and validation are separated by supercell family</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 172H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 208V230H991V253" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 230V253" marker-end="url(#arrow)"/>
+  <circle class="point" cx="600" cy="230" r="3.8"/>
+  <path class="route" d="M600 325V375" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 325V354H720V375" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 411H826" marker-end="url(#arrow)"/>
+  <rect class="card base" x="44" y="136" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="61" y="164">Audit local inputs</text>
+  <text class="detail" x="61" y="191">VASP and Wannier90 provenance</text>
+  <rect class="card blue" x="435" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="452" y="164">Check declared split</text>
+  <text class="detail" x="452" y="191">Confirm supercell family grouping</text>
+  <rect class="card blue" x="435" y="253" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="452" y="281">Training families</text>
+  <text class="detail" x="452" y="308">Select by group cross-validation</text>
+  <rect class="card gold" x="826" y="253" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="843" y="281">Held-out families</text>
+  <text class="detail" x="843" y="308">Use as an independent test set</text>
+  <rect class="card teal" x="435" y="375" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="403">Compare on holdout</text>
+  <text class="detail" x="452" y="430">Test formula and physical baselines</text>
+  <rect class="card teal" x="826" y="375" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="843" y="403">Report evidence</text>
+  <text class="detail" x="843" y="430">Errors and model disagreement</text>
+</svg>

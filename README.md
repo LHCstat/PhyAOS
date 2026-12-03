@@ -55,23 +55,7 @@ python -m phyaos run examples/smoke.md --backend antigravity --repo .
 
 已有显式计划时可直接运行 `research`。一般科研目标可用 `research-plan prepare` 冻结允许的动作、并行度和时间上限，然后用 `research-plan adopt` 审核外部规划器提供的步骤。需要后续迭代时，`research-plan revise` 核对上一轮采用记录与独立评价的摘要，按剩余时间和轮次生成下一轮请求。
 
-```mermaid
-flowchart TD
-    accTitle: Research planning, execution and revision
-    Goal["Research goal"] --> Prepare["Freeze request and bounds"]
-    Prepare --> Adopt["Validate and adopt external plan"]
-    Input["Explicit plan or built-in FHS goal"] --> Validate["Validate execution plan"]
-    Adopt --> Validate
-    Validate --> Ready["Select steps by dependencies and conditions"]
-    Ready --> Gate{"Approval required?"}
-    Gate -->|Yes| Review["Checkpoint and wait for operator"]
-    Review -->|Approve and resume| Execute["Execute eligible steps"]
-    Gate -->|No| Execute
-    Execute -->|Checkpoint progress| Ready
-    Ready -->|End of run| Evidence["Archive state and evidence"]
-    Evidence -->|If revision is proposed| Score["Check independent assessment"]
-    Score -->|Assessment and budget allow revision| Next["Prepare next-round request"]
-```
+![Explicit plans and adopted external plans enter the dependency scheduler. Eligible steps may wait for approval. Archived evidence can support an independently assessed request for another round.](docs/assets/research-workflow.svg)
 
 `examples/research/fhs.md` 演示显式计划和审批恢复。第一次运行会复现论文、验证归档，并在 `review` 步骤暂停。检查报告后用同一计划批准该步骤，已完成步骤会复用上一次结果。
 
@@ -86,19 +70,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 工作流中的 Agent 步骤以固定提交创建独立工作树，并在发出后端调用前记录本次尝试。恢复时先校验已有产物。已明确失败的调用可按配置重试，启用自动路由时还可按已获准的后端顺序切换。对超时、中断或结果未落盘的调用，操作者先确认原进程已停止，再显式允许重试。
 
-```mermaid
-flowchart TD
-    accTitle: Workflow Agent recovery
-    Start["Load the same workflow"] --> Verify["Verify checkpoint and recorded artifacts"]
-    Verify -->|Passes| State{"Saved Agent attempt"}
-    Verify -->|Integrity mismatch| Stop["Stop for inspection"]
-    State -->|Succeeded| Reuse["Reuse recorded result"]
-    State -->|Confirmed failure| Policy["Check retry or allowed failover policy"]
-    State -->|Uncertain, timed out or interrupted| Confirm["Operator confirms original process has stopped"]
-    Confirm --> Flag["Resume with --retry-interrupted STEP"]
-    Flag --> Attempt["Retry if attempts and budget remain"]
-    Policy --> Attempt
-```
+![A valid checkpoint reuses recorded successes. Definite Agent failures may use retry or approved failover. An uncertain attempt requires confirmation that the original stopped and an explicit retry request.](docs/assets/agent-recovery.svg)
 
 以下命令和权限说明适用于单次 `run`。
 
@@ -115,21 +87,7 @@ flowchart TD
 
 `optimize` 先评估已有版本，再让指定 Agent 在独立 worktree 中修改候选。独立评价程序可使用预测结果和运行时间打分。训练分数严格改善、达到设定阈值且通过次指标约束时，候选才成为下一轮起点。
 
-```mermaid
-flowchart TD
-    accTitle: AutoResearch search and held-out evaluation
-    Base["Score the committed baseline"] --> Candidate["Agent proposes a candidate in its own worktree"]
-    Candidate --> Predict["Run candidate on training cases"]
-    Predict --> Train["Independent evaluator scores predictions"]
-    Train --> Select["Select by score and metric constraints"]
-    Select -->|Budget remains| Candidate
-    Select -->|Search ends| Holdout{"Held-out cases configured?"}
-    Holdout -->|Yes| Check["Compare selected version with original"]
-    Check -->|Regresses or cannot be scored| Fallback["Keep the validated original"]
-    Check -->|Passes| Output["Archive version, metrics and report"]
-    Fallback --> Output
-    Holdout -->|No| Output
-```
+![Score the baseline, generate candidates in isolated worktrees and evaluate training predictions independently. The final version may be tested on a holdout and rolled back if it fails.](docs/assets/autoresearch.svg)
 
 使用留出集时，若入选版退步或无法成功评分，`optimize` 会交付通过留出评估的原始版。
 
@@ -169,26 +127,7 @@ python -m phyaos skill publish EVALUATION_ID --reviewed-by REVIEWER
 
 使用 memory record 将本地 Markdown 观察、任务或决策保存到按项目隔离的 SQLite 数据库。每条记录必须有来源，例如文件路径、Git 提交或 phyaos 运行 ID。
 
-```mermaid
-sequenceDiagram
-    accTitle: Project memory handoff across workflows
-    actor O as Operator
-    participant A as Workflow A
-    participant M as Project memory (SQLite)
-    participant B as Workflow B
-    O->>A: Run with an approved Agent backend
-    A-->>O: Archive result and preview memory candidates
-    O->>A: Approve memory capture
-    A->>M: Save reviewed entries with provenance
-    O->>B: Start a workflow for the same project
-    B->>M: Recall scoped entries
-    M-->>B: Return entries and source references
-    B->>B: Freeze the recalled context
-    opt Operator permits sharing and approves Agent step
-        O->>B: Authorize the selected backend
-        B->>B: Include the frozen context in the Agent prompt
-    end
-```
+![Workflow A saves approved memory candidates with provenance. Workflow B recalls the same project and freezes the context. Sharing the snapshot with an Agent requires explicit permission and step approval.](docs/assets/memory-handoff.svg)
 
 ~~~sh
 python -m phyaos memory record study-a task next-step progress.md --source run:RUN_ID
@@ -215,18 +154,7 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 
 `materials-import` 可以从明确列出本地文件、计算协议和结构等价关系的清单审计 VASP 与 Wannier90 输入，再生成可交给 `discover` 的数据集。 [材料数据清单与用法](docs/MATERIALS_DATA.md)
 
-```mermaid
-flowchart TD
-    accTitle: Materials discovery with family-held-out validation
-    Inputs["Local VASP and Wannier90 files"] --> Audit["Audit provenance and calculation protocol"]
-    Audit --> Groups["Check declared supercell-family split"]
-    Groups --> Train["Training families"]
-    Groups --> Held["Held-out families"]
-    Train --> Fit["Group cross-validation and model selection"]
-    Fit --> Compare["Test selected formula against baselines"]
-    Held --> Compare
-    Compare --> Report["Record errors, family results and model disagreement"]
-```
+![Audit local computation records and check the declared family split. Select a model by group cross-validation on training families. Compare the selected formula and physical baselines on independent held-out families.](docs/assets/materials-validation.svg)
 
 ~~~sh
 python -m pip install -e ".[research]"
@@ -264,17 +192,7 @@ python -m phyaos verify-reproduction .phyaos/runs/reproductions/RUN_ID
 
 用 `paper freeze` 固定来源，再用 `paper extract` 提取本地 PDF 或纯文本，并用 `paper freeze-claims` 把拟议主张锚定到原文片段。评价方用 `paper freeze-rubric` 固定数值、单位及容差。提交测量记录后，`paper assess` 给出分项与整体结果，并可通过 `--evidence-root` 核对测量文件的实际字节。
 
-```mermaid
-flowchart TD
-    accTitle: Paper claims and quantitative evidence review
-    Sources["Paper, supplements, code and data"] --> Freeze["Freeze source manifest and hashes"]
-    Freeze --> Extract["Extract text from local files"]
-    Extract --> Claims["Anchor proposed claims to text spans"]
-    Claims -.->|Optional reference| Rubric["Reviewer freezes metrics, units and tolerances"]
-    Measurements["Submitted measurements and artifacts"] --> Score["Assess against frozen rubric"]
-    Rubric --> Score
-    Score --> Report["Itemized results and evidence verification"]
-```
+![Freeze a manifest, extract local text and anchor proposed claims. A reviewer supplies metrics, units and tolerances. Compare submitted measurements to that frozen rubric and verify recorded evidence.](docs/assets/paper-evidence.svg)
 
 PDF 文本提取使用 `.[papers]`。使用已有 DOI 或 arXiv ID 可登记来源，本地提取需要提供取得的文件。 [来源清单](docs/PAPER_INTAKE.md) · [原文主张](docs/PAPER_CLAIMS.md) · [量化评估](docs/PAPER_EVALUATION.md)
 
@@ -282,17 +200,7 @@ PDF 文本提取使用 `.[papers]`。使用已有 DOI 或 arXiv ID 可登记来�
 
 PhyBench 为固定模型版本、预算、权限、任务与种子生成对照请求。候选执行器和独立评分方在框架外执行对应环节，比较报告保留失败、缺测、预算超限及退步情况。
 
-```mermaid
-flowchart TD
-    accTitle: PhyBench execution requests and paired comparison
-    Manifest["Freeze study manifest"] --> Plan["Generate requests by arm, task and seed"]
-    Plan --> Run["External executor runs candidate"]
-    Plan --> Rules["Verify request and retrieve scoring rules"]
-    Run --> Score["External evaluator scores run"]
-    Rules --> Score
-    Score --> Record["Register score file and bind evidence"]
-    Record --> Compare["Compare paired tasks and seeds"]
-```
+![Generate requests by arm, task and seed from a frozen study. An external executor and evaluator produce separate evidence. Register score files and compare paired tasks and seeds.](docs/assets/phybench.svg)
 
 `bench freeze` 固定清单，`bench plan` 生成派发请求，`bench evaluator-request` 在评分端复验请求并取得规则。随后用 `bench record` 绑定评分文件，用 `bench compare` 聚合结果。 [输入示例与完整命令](docs/PHYBENCH.md)
 
@@ -314,17 +222,7 @@ python -m phyaos arena examples/hypothesis_arena/oxygen_vacancy.json
 
 工具在同一个 JSON 输入和输出协议中声明接口。先登记已有脚本，或用 `tool propose MANIFEST NEED --backend claude` 交给 Agent 在独立 Git 工作树编写。生成工作树只交付已冻结的接口和空候选，验收用例由操作者独立保存。[周期配位示例](examples/tool_factory/)
 
-```mermaid
-flowchart TD
-    accTitle: Tool Factory approval, discovery and execution
-    Draft["Tool draft and JSON Schema"] --> Test["Test train and held-out cases in Docker"]
-    Test -->|All cases pass| Review["Reviewer approves evaluation and permission"]
-    Review --> Registry[("Published tool versions")]
-    Task["Task, input and explicit allowlist"] --> Match{"Unique allowed match?"}
-    Registry --> Match
-    Match -->|Yes| Run["Revalidate selection and invoke in Docker"]
-    Match -->|None or tied| Report["Return discovery report"]
-```
+![Test a tool draft in Docker and approve a fixed version. Match inputs against explicitly allowed versions. Only a unique match passes revalidation and enters Docker execution.](docs/assets/tool-factory.svg)
 
 ~~~sh
 python -m pip install -e ".[tools]"

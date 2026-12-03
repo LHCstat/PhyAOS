@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="509" viewBox="0 0 1200 509" role="img" aria-labelledby="title description">
+  <title id="title">Autoresearch</title>
+  <desc id="description">Score the baseline, generate candidates in isolated worktrees and evaluate training predictions independently. The final version may be tested on a holdout and rolled back if it fails.</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: Aptos, "Segoe UI", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="507" rx="23"/>
+  <text class="heading" x="43" y="59">AutoResearch</text>
+  <text class="detail" x="44" y="96">Bounded candidate search with independent scoring</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 176H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 176H826" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 212V274" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 292H798V238H613V212" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M826 328H765" marker-end="url(#arrow)"/>
+  <path class="route" d="M435 310H374" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 346V404" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M435 440H209V346" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 346V487H209V440" stroke-dasharray="6 5"/>
+  <circle class="point" cx="209" cy="440" r="3.8"/>
+  <rect class="card blue" x="44" y="140" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="168">Score the baseline</text>
+  <text class="detail" x="61" y="195">Start from a committed version</text>
+  <rect class="card blue" x="435" y="140" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="452" y="168">Propose a candidate</text>
+  <text class="detail" x="452" y="195">Agent edits in its own worktree</text>
+  <rect class="card teal" x="826" y="140" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="843" y="168">Score training results</text>
+  <text class="detail" x="843" y="195">Candidate runs; evaluator scores</text>
+  <rect class="card base" x="826" y="274" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="843" y="302">Select using constraints</text>
+  <text class="detail" x="843" y="329">Require score and metric checks</text>
+  <rect class="card teal" x="435" y="274" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="302">Check final holdout</text>
+  <text class="detail" x="452" y="329">Compare with original if configured</text>
+  <rect class="card blue" x="44" y="274" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="302">Archive result</text>
+  <text class="detail" x="61" y="329">Version, metrics and report</text>
+  <rect class="card gold" x="435" y="404" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="452" y="432">Keep validated original</text>
+  <text class="detail" x="452" y="459">Fallback on regression or failure</text>
+  <text class="edge" x="713" y="227" text-anchor="middle">Budget remains</text>
+  <text class="edge" x="980" y="392" text-anchor="end">No holdout configured</text>
+</svg>
