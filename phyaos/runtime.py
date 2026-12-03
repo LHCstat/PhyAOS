@@ -73,12 +73,17 @@ class Result:
     error: str | None = None
 
 
-def write_json(path: Path, payload: dict) -> None:
+def write_json(path: Path, payload: dict, *, max_bytes: int | None = None) -> None:
     temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
     try:
-        temporary.write_text(
-            json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=2) + "\n", encoding="utf-8"
-        )
+        content = json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=2) + "\n"
+        if max_bytes is None:
+            temporary.write_text(content, encoding="utf-8")
+        else:
+            raw = content.encode("utf-8")
+            if len(raw) > max_bytes:
+                raise ValueError("JSON record exceeds its write byte limit")
+            temporary.write_bytes(raw)
         # Windows readers can briefly hold a handle that blocks atomic replacement.
         for delay in (0.01, 0.02, 0.04, 0.08, 0.16):
             try:

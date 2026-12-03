@@ -170,12 +170,10 @@ def _verify_evaluator_feedback(feedback_bytes, pin, plan_pin):
     return evaluation
 
 
-def revise_planning_request(
+def _validate_revision_evidence(
     request, adoption_bytes, feedback_bytes, *,
     expected_request_sha256, expected_adoption_sha256, expected_feedback_sha256,
-    remaining_seconds, remaining_rounds,
-) -> dict:
-    """Prepare a next-round request offline from independently pinned feedback."""
+):
     frozen = _verify_request(request, expected_request_sha256)
     adoption = _read_pinned_json(adoption_bytes, expected_adoption_sha256, label="adoption",
                                  max_bytes=MAX_PLAN_BYTES + 3, wrapped=True)
@@ -189,6 +187,12 @@ def revise_planning_request(
         raise ValueError("Adopted plan does not match the frozen planning request")
     _validate_request_actions(plan, frozen)
     evaluation = _verify_evaluator_feedback(feedback_bytes, expected_feedback_sha256, plan_pin)
+    bindings = {"request_sha256": expected_request_sha256, "plan_sha256": plan_pin,
+                "adoption_sha256": expected_adoption_sha256, "evaluation_sha256": expected_feedback_sha256}
+    return frozen, evaluation, bindings
+
+
+def _revision_from_evidence(frozen, evaluation, bindings, *, remaining_seconds, remaining_rounds):
     if (type(remaining_seconds) not in (int, float) or remaining_seconds < 0
             or isinstance(remaining_seconds, float) and not isfinite(remaining_seconds)):
         raise ValueError("Remaining seconds must be a finite non-negative number")
@@ -201,7 +205,7 @@ def revise_planning_request(
     elif remaining_seconds == 0 or remaining_rounds == 0:
         status = "budget_exhausted"
     else:
-        goal = f"{frozen['goal']}\n\nIndependent evaluator feedback for plan {plan_pin}\n"
+        goal = f"{frozen['goal']}\n\nIndependent evaluator feedback for plan {bindings['plan_sha256']}\n"
         next_request = prepare_planning_request(
             goal + evaluation["feedback"], frozen["project"],
             allowed_actions=[row["name"] for row in frozen["actions"]],
@@ -209,8 +213,20 @@ def revise_planning_request(
         )
         status = "next_round"
     return {
-        "schema_version": 1, "request_sha256": expected_request_sha256, "plan_sha256": plan_pin,
-        "adoption_sha256": expected_adoption_sha256, "evaluation_sha256": expected_feedback_sha256,
+        "schema_version": 1, **bindings,
         "remaining_seconds": remaining_seconds,
         "remaining_rounds": remaining_rounds, "status": status, "next_request": next_request,
     }
+
+
+def revise_planning_request(
+    request, adoption_bytes, feedback_bytes, *,
+    expected_request_sha256, expected_adoption_sha256, expected_feedback_sha256,
+    remaining_seconds, remaining_rounds,
+) -> dict:
+    """Prepare a next-round request offline from independently pinned feedback."""
+    evidence = _validate_revision_evidence(
+        request, adoption_bytes, feedback_bytes, expected_request_sha256=expected_request_sha256,
+        expected_adoption_sha256=expected_adoption_sha256, expected_feedback_sha256=expected_feedback_sha256,
+    )
+    return _revision_from_evidence(*evidence, remaining_seconds=remaining_seconds, remaining_rounds=remaining_rounds)

@@ -89,14 +89,14 @@ revision = revise_planning_request(
 
 ## 持久化多轮规划预算
 
-在把首轮请求交给规划器之前，初始化本地会话，指定整个会话的墙钟时限和轮次上限。轮次上限包含首轮。首轮请求须用独立保存的摘要核验，其原有时限也须在会话总时限内。
+在把首轮请求交给规划器之前，初始化本地会话，指定整个会话的墙钟时限和轮次上限。轮次上限包含首轮，范围为 1 至 10 000。首轮请求须用独立保存的摘要核验，其原有时限也须在会话总时限内。
 
 ```sh
 python -m phyaos research-plan init-session session.json request.json --request-sha256 PINNED_REQUEST_SHA256 --max-seconds 600 --max-rounds 3
 python -m phyaos research-plan revise-session session.json request.json adoption.json evaluation.json --request-sha256 PINNED_REQUEST_SHA256 --adoption-sha256 PINNED_ADOPTION_FILE_SHA256 --evaluation-sha256 PINNED_EVALUATION_FILE_SHA256 > revision.json
 ```
 
-`revise-session` 核验当前请求及两份独立冻结的证据，再用会话期限和已完成轮次数计算剩余分配。等待规划和人工审核会占用墙钟时间，剩余秒数向下取整。若返回 `next_round`，将 `next_request` 存为下一轮请求，继续采用外部规划并独立评价。每次只接受当前轮的请求。相同证据重试最近一次修订可取回已记录的回执，回执里的剩余预算是当时的快照。首次输入完全相同的初始化重试会返回现有状态。
+`revise-session` 核验当前请求及两份独立冻结的证据，再用会话期限和已完成轮次数计算剩余分配。等待规划、人工审核和本次证据校验均占用墙钟时间，剩余秒数向下取整。若返回 `next_round`，将 `next_request` 存为下一轮请求，继续采用外部规划并独立评价。每次只接受当前轮的请求。相同证据重试最近一次修订可取回已记录的回执，回执里的剩余预算是当时的快照。首次输入完全相同的初始化重试会返回现有状态。
 
 会话文件由操作者保管，CLI 使用锁和原子替换写入记录。推进时发现系统时钟早于上次记录则拒绝推进。评价已满足目标，或仍需修订但预算耗尽时，保存终止回执。超时后提交的评价仍要核对计划与证据摘要。
 

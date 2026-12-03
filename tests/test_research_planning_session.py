@@ -7,8 +7,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from phyaos.research_planning import adopt_planning_proposal, prepare_planning_request
+from phyaos.research_plan import MAX_PLAN_BYTES
+from phyaos.research_planning import adopt_planning_proposal, prepare_planning_request, revise_planning_request
 from phyaos.research_planning_session import init_planning_session, revise_planning_session
+from phyaos.research_workflow import ACTIONS, canonical, digest
 from phyaos.skill_evolution import file_lock
 
 
@@ -47,7 +49,9 @@ class ResearchPlanningSessionTests(TestCase):
         options = {"expected_request_sha256": request["request_sha256"],
                    "expected_adoption_sha256": sha256(adoption).hexdigest(),
                    "expected_feedback_sha256": sha256(feedback).hexdigest(), **pins}
-        with patch("phyaos.research_planning_session.time_ns", return_value=seconds * 1_000_000_000):
+        samples = seconds if isinstance(seconds, tuple) else (seconds, seconds)
+        with patch("phyaos.research_planning_session.time_ns",
+                   side_effect=[value * 1_000_000_000 for value in samples]):
             return revise_planning_session(self.session, request, adoption, feedback, **options)
 
     def test_rounds_and_wall_deadline_persist_through_retry(self):
@@ -78,6 +82,47 @@ class ResearchPlanningSessionTests(TestCase):
         with self.assertRaisesRegex(ValueError, "already recorded"):
             self.revise(1070, status="satisfied")
 
+    def test_evidence_validation_crossing_the_deadline_cannot_issue_a_request(self):
+        self.init()
+        result = self.revise((1058, 1060))
+        self.assertEqual((result["status"], result["remaining_seconds"]), ("budget_exhausted", 0))
+        self.assertIsNone(result["next_request"])
+        self.assertEqual(json.loads(self.session.read_bytes())["last_observed_unix_ns"], 1_060_000_000_000)
+        self.assertEqual(self.revise(1061), result)
+
+    def test_initialization_rejects_a_round_limit_that_can_overflow_the_ledger(self):
+        with self.assertRaisesRegex(ValueError, "rounds"):
+            self.init(rounds=10**3299)
+        self.assertFalse(self.session.exists())
+
+    def test_next_request_at_maximum_size_persists_and_replays(self):
+        def request_for(goal):
+            return prepare_planning_request(goal, "sample", allowed_actions=sorted(ACTIONS),
+                                            max_seconds=30, parallelism=1)
+
+        sample = request_for("x")
+        adoption, feedback = self.evidence(sample, "revise")
+        result = revise_planning_request(
+            sample, adoption, feedback, expected_request_sha256=sample["request_sha256"],
+            expected_adoption_sha256=sha256(adoption).hexdigest(), expected_feedback_sha256=sha256(feedback).hexdigest(),
+            remaining_seconds=55, remaining_rounds=9999,
+        )
+        request = request_for("x" * (MAX_PLAN_BYTES - len(canonical(result["next_request"])) + 1))
+        self.init(rounds=10000, request=request)
+        result = self.revise(1005, request=request)
+        self.assertEqual(len(canonical(result["next_request"])), MAX_PLAN_BYTES)
+        self.assertEqual(self.revise(1006, request=request), result)
+
+    def test_refuses_an_oversized_write_before_replacing_the_session(self):
+        self.init()
+        snapshot = self.session.read_bytes()
+        with patch("phyaos.research_planning_session._MAX_SESSION_BYTES", len(snapshot)), self.assertRaisesRegex(
+            ValueError, "write byte limit",
+        ):
+            self.revise(1005)
+        self.assertEqual(self.session.read_bytes(), snapshot)
+        self.assertEqual(self.revise(1005)["status"], "next_round")
+
     def test_other_request_backwards_clock_and_expanded_restart_are_rejected(self):
         self.init()
         round_one = self.revise(1010)
@@ -101,6 +146,16 @@ class ResearchPlanningSessionTests(TestCase):
         contents["deadline_unix_ns"] += 1_000_000_000
         self.session.write_text(json.dumps(contents), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "checksum"):
+            self.revise(1005)
+
+    def test_rejects_an_invalid_checksummed_revision(self):
+        self.init()
+        contents = json.loads(self.session.read_bytes())
+        contents.pop("session_sha256")
+        contents["last_revision"] = {}
+        contents["session_sha256"] = digest(contents)
+        self.session.write_text(json.dumps(contents), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "revision"):
             self.revise(1005)
 
     def test_cli_writes_and_reopens_a_planning_session(self):
