@@ -1,14 +1,14 @@
-# ![PhyAOS — Research workflows for computational physics](docs/assets/cover.svg)
+# ![PhyAOS，面向计算物理的科研工作流](docs/assets/zh-CN/cover.svg)
 
-PhyAOS 是面向计算物理的模型无关 Agent 框架。它将数值复现、材料数据分析和工具调用编排为可恢复的科研工作流，并为每次计算保存输入、版本、评价结果和来源。支持 Codex CLI、Claude Code 和 Antigravity，也可在本机独立执行数值示例。 [开发与验收记录](PROJECT_STATE.md) · [版本变更](CHANGELOG.md)
+PhyAOS 是面向计算物理的模型无关 Agent 框架。它将数值复现、材料数据分析和工具调用编排为可恢复的科研工作流，并为每次计算保存输入、版本、评价结果和来源。支持 Codex CLI、Claude Code 和 Antigravity，也可在本机独立执行数值示例。 [开发与验收记录](PROJECT_STATE.md) · [版本变更](CHANGELOG.md) · [英文原图](docs/assets/)
 
 [快速开始](#快速开始) · [科研工作流](#科研工作流) · [共享记忆](#跨-agent-持久化记忆) · [论文复现](#计算物理论文复现) · [PhyBench](#phybench) · [工具工厂](#科研工具工厂) · [开发进度](#开发进度)
 
 ## 架构总览
 
-![PhyAOS system architecture. The workflow scheduler branches to Agent worktrees, local science and Docker actions. Scoped project memory connects to the scheduler, and all branches return evidence to the run archive.](docs/assets/architecture.svg)
+![PhyAOS 总体架构。工作流经命令行进入依赖调度器。调度器与本地项目记忆交换检索上下文和经审核的结果。步骤分流至 Agent 工作树、本地科研计算或 Docker 动作，最后汇入运行证据归档。](docs/assets/zh-CN/architecture.svg)
 
-图中展示 `research` 工作流的主要路径。调度器按依赖启动计划中的步骤，单次 Agent 尝试使用一个已获准的后端。多个后端可通过后续步骤或同项目记忆接力。单次 Agent 运行和专项计算也有各自的 CLI 入口。运行状态与证据默认保存在 `.phyaos/runs/`。[查看可缩放原图](docs/assets/architecture.svg) · [模块与数据契约](docs/ARCHITECTURE.md)
+图中展示 `research` 工作流的主要路径。调度器按依赖启动计划中的步骤，单次 Agent 尝试使用一个已获准的后端。多个后端可通过后续步骤或同项目记忆接力。单次 Agent 运行和专项计算也有各自的 CLI 入口。运行状态与证据默认保存在 `.phyaos/runs/`。[查看中文矢量原图](docs/assets/zh-CN/architecture.svg) · [模块与数据契约](docs/ARCHITECTURE.md)
 
 ## 快速开始
 
@@ -55,7 +55,7 @@ python -m phyaos run examples/smoke.md --backend antigravity --repo .
 
 已有显式计划时可直接运行 `research`。一般科研目标可用 `research-plan prepare` 冻结允许的动作、并行度和时间上限，然后用 `research-plan adopt` 审核外部规划器提供的步骤。需要后续迭代时，`research-plan revise` 核对上一轮采用记录与独立评价的摘要，按剩余时间和轮次生成下一轮请求。
 
-![Explicit plans and adopted external plans enter the dependency scheduler. Eligible steps may wait for approval. Archived evidence can support an independently assessed request for another round.](docs/assets/research-workflow.svg)
+![科研工作流。显式计划或经采用的外部计划进入依赖调度。步骤可等待操作者审批。运行归档后，独立评价和剩余预算决定是否发起下一轮规划请求。](docs/assets/zh-CN/research-workflow.svg)
 
 `examples/research/fhs.md` 演示显式计划和审批恢复。第一次运行会复现论文、验证归档，并在 `review` 步骤暂停。检查报告后用同一计划批准该步骤，已完成步骤会复用上一次结果。
 
@@ -70,7 +70,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 工作流中的 Agent 步骤以固定提交创建独立工作树，并在发出后端调用前记录本次尝试。恢复时先校验已有产物。已明确失败的调用可按配置重试，启用自动路由时还可按已获准的后端顺序切换。对超时、中断或结果未落盘的调用，操作者先确认原进程已停止，再显式允许重试。
 
-![A valid checkpoint reuses recorded successes. Definite Agent failures may use retry or approved failover. An uncertain attempt requires confirmation that the original stopped and an explicit retry request.](docs/assets/agent-recovery.svg)
+![Agent 步骤恢复。检查点通过校验后可复用已成功的结果。确认失败时允许按策略重试或切换后端。结果不确定时，操作者须确认原尝试停止，再显式允许重试。](docs/assets/zh-CN/agent-recovery.svg)
 
 以下命令和权限说明适用于单次 `run`。
 
@@ -87,7 +87,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 `optimize` 先评估已有版本，再让指定 Agent 在独立 worktree 中修改候选。独立评价程序可使用预测结果和运行时间打分。训练分数严格改善、达到设定阈值且通过次指标约束时，候选才成为下一轮起点。
 
-![Score the baseline, generate candidates in isolated worktrees and evaluate training predictions independently. The final version may be tested on a holdout and rolled back if it fails.](docs/assets/autoresearch.svg)
+![AutoResearch 候选优化。先评估已提交基线，再在隔离工作树生成候选，并独立评分。若配置留出集，最终候选须和原始版本比较，退步或无法评分时回退。](docs/assets/zh-CN/autoresearch.svg)
 
 使用留出集时，若入选版退步或无法成功评分，`optimize` 会交付通过留出评估的原始版。
 
@@ -127,7 +127,7 @@ python -m phyaos skill publish EVALUATION_ID --reviewed-by REVIEWER
 
 使用 memory record 将本地 Markdown 观察、任务或决策保存到按项目隔离的 SQLite 数据库。每条记录必须有来源，例如文件路径、Git 提交或 phyaos 运行 ID。
 
-![Workflow A saves approved memory candidates with provenance. Workflow B recalls the same project and freezes the context. Sharing the snapshot with an Agent requires explicit permission and step approval.](docs/assets/memory-handoff.svg)
+![跨 Agent 记忆交接。工作流 A 将获批条目及其来源写入项目记忆。工作流 B 从同一项目检索并冻结上下文，只有获准共享且相应步骤已审批时才交给 Agent。](docs/assets/zh-CN/memory-handoff.svg)
 
 ~~~sh
 python -m phyaos memory record study-a task next-step progress.md --source run:RUN_ID
@@ -154,7 +154,7 @@ python -m phyaos memory handoff study-a --max-chars 6000 --output handoff.md
 
 `materials-import` 可以从明确列出本地文件、计算协议和结构等价关系的清单审计 VASP 与 Wannier90 输入，再生成可交给 `discover` 的数据集。 [材料数据清单与用法](docs/MATERIALS_DATA.md)
 
-![Audit local computation records and check the declared family split. Select a model by group cross-validation on training families. Compare the selected formula and physical baselines on independent held-out families.](docs/assets/materials-validation.svg)
+![材料物理规律发现。审计本地计算输入并检查已声明的超胞族划分。先在训练族做整组交叉验证，再在独立留出族比较所选公式和物理基线。](docs/assets/zh-CN/materials-validation.svg)
 
 ~~~sh
 python -m pip install -e ".[research]"
@@ -192,7 +192,7 @@ python -m phyaos verify-reproduction .phyaos/runs/reproductions/RUN_ID
 
 用 `paper freeze` 固定来源，再用 `paper extract` 提取本地 PDF 或纯文本，并用 `paper freeze-claims` 把拟议主张锚定到原文片段。评价方用 `paper freeze-rubric` 固定数值、单位及容差。提交测量记录后，`paper assess` 给出分项与整体结果，并可通过 `--evidence-root` 核对测量文件的实际字节。
 
-![Freeze a manifest, extract local text and anchor proposed claims. A reviewer supplies metrics, units and tolerances. Compare submitted measurements to that frozen rubric and verify recorded evidence.](docs/assets/paper-evidence.svg)
+![论文证据复核。冻结来源、提取本地文本并为拟议主张标注出处。评价方冻结指标、单位与容差，再按规则评估测量并记录证据核验结果。](docs/assets/zh-CN/paper-evidence.svg)
 
 PDF 文本提取使用 `.[papers]`。使用已有 DOI 或 arXiv ID 可登记来源，本地提取需要提供取得的文件。 [来源清单](docs/PAPER_INTAKE.md) · [原文主张](docs/PAPER_CLAIMS.md) · [量化评估](docs/PAPER_EVALUATION.md)
 
@@ -200,7 +200,7 @@ PDF 文本提取使用 `.[papers]`。使用已有 DOI 或 arXiv ID 可登记来�
 
 PhyBench 为固定模型版本、预算、权限、任务与种子生成对照请求。候选执行器和独立评分方在框架外执行对应环节，比较报告保留失败、缺测、预算超限及退步情况。
 
-![Generate requests by arm, task and seed from a frozen study. An external executor and evaluator produce separate evidence. Register score files and compare paired tasks and seeds.](docs/assets/phybench.svg)
+![PhyBench 对照评测。固定实验条件后，按实验组、任务和种子生成运行请求。外部执行器运行候选，独立评分方打分。登记评分文件后进行配对比较，并保留失败记录。](docs/assets/zh-CN/phybench.svg)
 
 `bench freeze` 固定清单，`bench plan` 生成派发请求，`bench evaluator-request` 在评分端复验请求并取得规则。随后用 `bench record` 绑定评分文件，用 `bench compare` 聚合结果。 [输入示例与完整命令](docs/PHYBENCH.md)
 
@@ -222,7 +222,7 @@ python -m phyaos arena examples/hypothesis_arena/oxygen_vacancy.json
 
 工具在同一个 JSON 输入和输出协议中声明接口。先登记已有脚本，或用 `tool propose MANIFEST NEED --backend claude` 交给 Agent 在独立 Git 工作树编写。生成工作树只交付已冻结的接口和空候选，验收用例由操作者独立保存。[周期配位示例](examples/tool_factory/)
 
-![Test a tool draft in Docker and approve a fixed version. Match inputs against explicitly allowed versions. Only a unique match passes revalidation and enters Docker execution.](docs/assets/tool-factory.svg)
+![科研工具工厂。在 Docker 中评测工具草案，经人工审批后发布固定版本。根据任务、输入和显式允许列表匹配工具，唯一匹配通过复验后才在容器中调用。](docs/assets/zh-CN/tool-factory.svg)
 
 ~~~sh
 python -m pip install -e ".[tools]"

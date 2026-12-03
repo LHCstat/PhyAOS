@@ -1,0 +1,61 @@
+<svg xml:lang="zh-CN" xmlns="http://www.w3.org/2000/svg" width="1200" height="368" viewBox="0 0 1200 368" role="img" aria-labelledby="title description">
+  <title id="title">PhyAOS 中文封面</title>
+  <desc id="description">面向计算物理的科研工作流。右侧为倒易空间晶格和等值线示意图。</desc>
+  <defs>
+    <linearGradient id="surface" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#0b1629"/>
+      <stop offset="1" stop-color="#152d48"/>
+    </linearGradient>
+    <radialGradient id="field" cx=".48" cy=".47" r=".55">
+      <stop stop-color="#183d58"/>
+      <stop offset="1" stop-color="#183d58" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="contour" x1="0" x2="1" y1="1" y2="0">
+      <stop stop-color="#76a7ed"/>
+      <stop offset="1" stop-color="#94eee1"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#5e81a4" stroke-opacity=".24"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect x="1" y="1" width="1198" height="366" rx="24"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="368" fill="url(#surface)"/>
+    <rect x="580" y="-70" width="665" height="500" fill="url(#field)"/>
+    <rect x="628" y="31" width="518" height="306" fill="url(#grid)"/>
+    <path d="M653 184H1122M887 39V329" fill="none" stroke="#6486a7" stroke-opacity=".55" stroke-width="1.4"/>
+    <path d="M1115 180 1122 184 1115 188M883 46 887 39 891 46" fill="none" stroke="#8caac3" stroke-width="1.4"/>
+    <path d="M887 44 1052 113 1052 251 887 320 722 251 722 113Z" fill="#17354c" fill-opacity=".32" stroke="#6a91b6" stroke-width="1.5"/>
+    <path d="M722 113 1052 251M1052 113 722 251" stroke="#6b94ba" stroke-opacity=".68" stroke-dasharray="5 7"/>
+    <g fill="none" stroke="url(#contour)" stroke-width="1.65">
+      <path d="M1005 184C1005 210 971 223 946 233C918 245 899 265 874 261C847 257 837 238 817 223C794 206 766 195 770 172C774 148 802 143 829 135C854 127 878 99 906 107C932 114 935 132 957 145C975 156 1005 162 1005 184Z" opacity=".52"/>
+      <path d="M982 184C982 202 957 215 933 222C913 228 897 245 878 242C856 238 852 224 834 211C813 197 794 189 798 172C803 153 825 154 846 145C865 137 881 120 901 124C922 128 926 143 943 152C959 161 982 167 982 184Z" opacity=".72"/>
+      <path d="M958 184C958 198 938 207 921 212C906 216 894 228 880 226C865 223 859 211 847 204C835 195 817 187 821 175C826 161 844 162 858 154C872 147 884 136 899 140C911 143 919 152 931 160C943 167 958 173 958 184Z" opacity=".88"/>
+      <path d="M936 184C936 194 921 200 909 204C897 207 890 215 881 212C870 210 866 202 856 195C847 189 840 184 844 176C848 167 860 168 870 161C880 155 888 151 898 154C910 157 912 163 920 170C928 174 936 177 936 184Z"/>
+    </g>
+    <g fill="#91dedf">
+      <circle cx="887" cy="44" r="3.2"/>
+      <circle cx="722" cy="113" r="3.2"/>
+      <circle cx="1052" cy="113" r="3.2"/>
+      <circle cx="722" cy="251" r="3.2"/>
+      <circle cx="1052" cy="251" r="3.2"/>
+      <circle cx="887" cy="320" r="3.2"/>
+    </g>
+    <circle cx="887" cy="184" r="12" fill="#f4ce8b" fill-opacity=".17"/>
+    <circle cx="887" cy="184" r="4.5" fill="#ffd698"/>
+    <g fill="#c2d5e7" font-family="Consolas, Menlo, monospace" font-size="17">
+      <text x="1129" y="190">kₓ</text>
+      <text x="896" y="52">kᵧ</text>
+      <text x="903" y="182">Γ</text>
+    </g>
+    <path d="M64 69H113" stroke="#8fe5df" stroke-width="3" stroke-linecap="round"/>
+    <g font-family="Aptos, Segoe UI, &quot;Noto Sans CJK SC&quot;, &quot;PingFang SC&quot;, &quot;Microsoft YaHei&quot;, &quot;WenQuanYi Micro Hei&quot;, system-ui, sans-serif">
+      <text x="61" y="166" fill="#f5f8fc" font-size="96" font-weight="730">PhyAOS</text>
+      <text x="66" y="239" fill="#d3e1ef" font-size="42" font-weight="540">面向计算物理的</text>
+      <text x="66" y="302" fill="#d3e1ef" font-size="42" font-weight="540">科研工作流</text>
+    </g>
+  </g>
+  <rect x="1" y="1" width="1198" height="366" rx="24" fill="none" stroke="#526c88" stroke-width="2"/>
+</svg>

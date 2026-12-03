@@ -1,0 +1,80 @@
+<svg xml:lang="zh-CN" xmlns="http://www.w3.org/2000/svg" width="1200" height="509" viewBox="0 0 1200 509" role="img" aria-labelledby="title description">
+  <title id="title">AutoResearch 候选优化</title>
+  <desc id="description">先评估已提交基线，再在隔离工作树生成候选，并独立评分。若配置留出集，最终候选须和原始版本比较，退步或无法评分时回退。</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="507" rx="23"/>
+  <text class="heading" x="43" y="59">AutoResearch 候选优化</text>
+  <text class="detail" x="44" y="96">在预算内搜索候选版本，并使用独立评分</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 176H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 176H826" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 212V274" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 292H798V238H613V212" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M826 328H765" marker-end="url(#arrow)"/>
+  <path class="route" d="M435 310H374" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 346V404" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M435 440H209V346" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 346V487H209V440" stroke-dasharray="6 5"/>
+  <circle class="point" cx="209" cy="440" r="3.8"/>
+  <rect class="card blue" x="44" y="140" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="168">评估基线</text>
+  <text class="detail" x="61" y="195">从已提交的版本开始</text>
+  <rect class="card blue" x="435" y="140" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="452" y="168">生成候选</text>
+  <text class="detail" x="452" y="195">Agent 在独立工作树中修改</text>
+  <rect class="card teal" x="826" y="140" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="843" y="168">评估训练结果</text>
+  <text class="detail" x="843" y="195">运行候选，由独立评分器打分</text>
+  <rect class="card base" x="826" y="274" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="843" y="302">按约束筛选</text>
+  <text class="detail" x="843" y="329">核对主分数与次指标</text>
+  <rect class="card teal" x="435" y="274" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="302">最终留出评估</text>
+  <text class="detail" x="452" y="329">若已配置，与原始版本比较</text>
+  <rect class="card blue" x="44" y="274" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="302">归档结果</text>
+  <text class="detail" x="61" y="329">版本、指标与实验报告</text>
+  <rect class="card gold" x="435" y="404" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="452" y="432">回退到已验证的原始版</text>
+  <text class="detail" x="452" y="459">候选退步或无法评分时</text>
+  <text class="edge" x="713" y="227" text-anchor="middle">预算有余量</text>
+  <text class="edge" x="980" y="392" text-anchor="end">未配置留出集</text>
+</svg>

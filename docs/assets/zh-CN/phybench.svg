@@ -1,0 +1,75 @@
+<svg xml:lang="zh-CN" xmlns="http://www.w3.org/2000/svg" width="1200" height="548" viewBox="0 0 1200 548" role="img" aria-labelledby="title description">
+  <title id="title">PhyBench 对照评测</title>
+  <desc id="description">固定实验条件后，按实验组、任务和种子生成运行请求。外部执行器运行候选，独立评分方打分。登记评分文件后进行配对比较，并保留失败记录。</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="546" rx="23"/>
+  <text class="heading" x="43" y="59">PhyBench 对照评测</text>
+  <text class="detail" x="44" y="96">冻结实验条件、独立评分与配对比较</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 172H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 208V251" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 172H991V251" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 323V356" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 323V392H765" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 428V445" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 481H826" marker-end="url(#arrow)"/>
+  <rect class="card blue" x="44" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="164">冻结实验方案</text>
+  <text class="detail" x="61" y="191">固定条件、任务与评分规则</text>
+  <rect class="card blue" x="435" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="452" y="164">生成运行请求</text>
+  <text class="detail" x="452" y="191">按实验组、任务和种子构建</text>
+  <rect class="card base" x="435" y="251" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="452" y="279">外部执行</text>
+  <text class="detail" x="452" y="306">由外部执行器运行候选</text>
+  <rect class="card base" x="826" y="251" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="843" y="279">取得评分规则</text>
+  <text class="detail" x="843" y="306">复验请求与已冻结的规则</text>
+  <rect class="card teal" x="435" y="356" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="384">外部独立评分</text>
+  <text class="detail" x="452" y="411">由独立评分方评估本次运行</text>
+  <rect class="card base" x="435" y="445" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="452" y="473">登记评分</text>
+  <text class="detail" x="452" y="500">将评分文件与运行证据绑定</text>
+  <rect class="card teal" x="826" y="445" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="843" y="473">配对比较</text>
+  <text class="detail" x="843" y="500">按任务和种子匹配，保留失败</text>
+</svg>

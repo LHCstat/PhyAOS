@@ -1,0 +1,108 @@
+<svg xml:lang="zh-CN" xmlns="http://www.w3.org/2000/svg" width="1200" height="748" viewBox="0 0 1200 748" role="img" aria-labelledby="title description">
+  <title id="title">PhyAOS 总体架构</title>
+  <desc id="description">工作流经命令行进入依赖调度器。调度器与本地项目记忆交换检索上下文和经审核的结果。步骤分流至 Agent 工作树、本地科研计算或 Docker 动作，最后汇入运行证据归档。</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #ffffff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .junction { fill: var(--line); }
+    .blue-box { fill: var(--blue-fill); }
+    .teal-box { fill: var(--teal-fill); }
+    .gold-box { fill: var(--gold-fill); }
+    .blue-text { fill: var(--blue); }
+    .teal-text { fill: var(--teal); }
+    .gold-text { fill: var(--gold); }
+    .heading { font-size: 39px; font-weight: 690; }
+    .name { font-size: 25px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 20px; font-weight: 460; }
+    .layer { fill: var(--muted); font-size: 21px; font-weight: 640; }
+    .stage { fill: var(--blue); font-size: 18px; font-weight: 640; }
+    .mono { font-family: Consolas, Menlo, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+      <path class="junction" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="746" rx="23"/>
+  <text class="heading" x="43" y="61">总体架构</text>
+  <text class="detail" x="44" y="98">科研工作流中的已实现组件</text>
+  <path class="rule" d="M44 116H1155M160 137V702"/>
+
+  <g>
+    <text class="layer" x="44" y="174">入口</text>
+    <text class="layer" x="44" y="270">调度</text>
+    <text class="layer" x="44" y="444">执行</text>
+    <text class="layer" x="44" y="630">证据</text>
+  </g>
+
+  <g class="route">
+    <path d="M512 207V242" marker-end="url(#arrow)"/>
+    <path d="M829 296H873" stroke-dasharray="4 5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <path d="M674 350V390H347V414" marker-end="url(#arrow)"/>
+    <path d="M674 390V414" marker-end="url(#arrow)"/>
+    <path d="M674 390H1001V414" marker-end="url(#arrow)"/>
+    <path d="M347 541V570H1001V541"/>
+    <path d="M674 541V603" marker-end="url(#arrow)"/>
+  </g>
+  <circle class="junction" cx="674" cy="390" r="4"/>
+  <circle class="junction" cx="674" cy="570" r="4"/>
+
+  <rect class="card" x="195" y="137" width="628" height="70" rx="11"/>
+  <text class="name" x="219" y="163">命令行与工作流输入</text>
+  <text class="detail" x="219" y="194">Markdown 或 JSON 计划 / 内置 FHS 案例</text>
+
+  <rect class="card" x="195" y="242" width="628" height="108" rx="11"/>
+  <text class="name" x="219" y="275">工作流调度器</text>
+  <rect class="blue-box" x="218" y="292" width="153" height="36" rx="5"/>
+  <rect class="blue-box" x="382" y="292" width="207" height="36" rx="5"/>
+  <rect class="blue-box" x="600" y="292" width="199" height="36" rx="5"/>
+  <text class="stage" x="231" y="316">计划校验</text>
+  <text class="stage" x="396" y="316">依赖与预算</text>
+  <text class="stage" x="614" y="316">审批与恢复</text>
+
+  <rect class="teal-box" x="879" y="242" width="276" height="108" rx="11"/>
+  <text class="name teal-text" x="898" y="269">项目记忆</text>
+  <text class="detail" x="898" y="301">SQLite 项目内检索</text>
+  <text class="detail" x="898" y="331">经审批写入</text>
+
+  <rect class="card" x="195" y="414" width="305" height="127" rx="11"/>
+  <rect class="card" x="522" y="414" width="305" height="127" rx="11"/>
+  <rect class="card" x="849" y="414" width="305" height="127" rx="11"/>
+  <path class="blue-box" d="M196 425Q196 415 206 415H489Q499 415 499 425V457H196Z"/>
+  <path class="teal-box" d="M523 425Q523 415 533 415H816Q826 415 826 425V457H523Z"/>
+  <path class="gold-box" d="M850 425Q850 415 860 415H1143Q1153 415 1153 425V457H850Z"/>
+  <text class="name blue-text" x="214" y="445">Agent 执行</text>
+  <text class="name teal-text" x="541" y="445">本地科研计算</text>
+  <text class="name gold-text" x="868" y="445">Docker 动作</text>
+  <text class="detail" x="214" y="485">固定提交的 Git 工作树</text>
+  <text class="detail" x="214" y="514">Codex / Claude / Antigravity</text>
+  <text class="detail" x="541" y="485">数值复现与数据分析</text>
+  <text class="detail" x="541" y="514">证据核验与评分</text>
+  <text class="detail" x="868" y="485">已批准的工具版本</text>
+  <text class="detail" x="868" y="514">候选与评分器分容器运行</text>
+
+  <rect class="card" x="195" y="603" width="959" height="98" rx="11"/>
+  <text class="name" x="219" y="640">运行状态与证据</text>
+  <text class="detail" x="219" y="674">检查点、日志、报告与产物哈希</text>
+  <rect class="blue-box" x="920" y="628" width="210" height="42" rx="5"/>
+  <text class="stage mono" text-anchor="middle" x="1025" y="655">.phyaos/runs/</text>
+</svg>

@@ -1,0 +1,91 @@
+<svg xml:lang="zh-CN" xmlns="http://www.w3.org/2000/svg" width="1200" height="558" viewBox="0 0 1200 558" role="img" aria-labelledby="title description">
+  <title id="title">科研工作流</title>
+  <desc id="description">显式计划或经采用的外部计划进入依赖调度。步骤可等待操作者审批。运行归档后，独立评价和剩余预算决定是否发起下一轮规划请求。</desc>
+  <style>
+    svg {
+      --canvas: #f6f9fc; --border: #bacadb; --surface: #fff;
+      --ink: #14283e; --muted: #425c73; --line: #526b84;
+      --blue: #214c85; --blue-fill: #e6effa;
+      --teal: #145d60; --teal-fill: #e2f3f1;
+      --gold: #694a1e; --gold-fill: #faf0dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --canvas: #101b2b; --border: #40566f; --surface: #152336;
+        --ink: #eef5fd; --muted: #bbcce0; --line: #96abc2;
+        --blue: #c6deff; --blue-fill: #203c5e;
+        --teal: #b3ebdf; --teal-fill: #163e44;
+        --gold: #f7dbab; --gold-fill: #453824;
+      }
+    }
+    text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", system-ui, sans-serif; fill: var(--ink); }
+    .canvas { fill: var(--canvas); stroke: var(--border); stroke-width: 2; }
+    .card { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+    .rule { fill: none; stroke: var(--border); stroke-width: 1.5; }
+    .route { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--line); }
+    .blue { fill: var(--blue-fill); }
+    .teal { fill: var(--teal-fill); }
+    .gold { fill: var(--gold-fill); }
+    .blue-title { fill: var(--blue); }
+    .teal-title { fill: var(--teal); }
+    .gold-title { fill: var(--gold); }
+    .heading { font-size: 36px; font-weight: 690; }
+    .name { font-size: 23px; font-weight: 680; }
+    .detail { fill: var(--muted); font-size: 19px; }
+    .edge { fill: var(--ink); font-size: 18px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7.25" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path class="point" d="M0 0 8 4 0 8Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" x="1" y="1" width="1198" height="556" rx="23"/>
+  <text class="heading" x="43" y="59">科研工作流</text>
+  <text class="detail" x="44" y="96">计划校验、审批和下一轮规划的证据</text>
+  <path class="rule" d="M44 114H1156"/>
+  <path class="route" d="M374 172H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 172H765" marker-end="url(#arrow)"/>
+  <path class="route" d="M600 208V228H209V251" marker-end="url(#arrow)"/>
+  <path class="route" d="M374 287H435" marker-end="url(#arrow)"/>
+  <path class="route" d="M765 287H826" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 251V228H600"/>
+  <circle class="point" cx="600" cy="228" r="3.8"/>
+  <path class="route" d="M600 323V356" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M765 392H872V323" marker-end="url(#arrow)"/>
+  <path class="route" d="M991 323V454" marker-end="url(#arrow)"/>
+  <path class="route" d="M826 490H765" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path class="route" d="M435 490H374" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <rect class="card blue" x="44" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="61" y="164">外部规划</text>
+  <text class="detail" x="61" y="191">预设边界并采用外部计划</text>
+  <rect class="card blue" x="435" y="136" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="452" y="164">校验计划</text>
+  <text class="detail" x="452" y="191">冻结动作与依赖</text>
+  <rect class="card base" x="826" y="136" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="843" y="164">直接输入</text>
+  <text class="detail" x="843" y="191">显式计划或内置 FHS 目标</text>
+  <rect class="card base" x="44" y="251" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="61" y="279">调度就绪步骤</text>
+  <text class="detail" x="61" y="306">检查依赖与执行条件</text>
+  <rect class="card gold" x="435" y="251" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="452" y="279">检查审批</text>
+  <text class="detail" x="452" y="306">无需审批或获批后执行</text>
+  <rect class="card blue" x="826" y="251" width="330" height="72" rx="10"/>
+  <text class="name blue-title" x="843" y="279">执行步骤</text>
+  <text class="detail" x="843" y="306">保存本次尝试的检查点</text>
+  <rect class="card gold" x="435" y="356" width="330" height="72" rx="10"/>
+  <text class="name gold-title" x="452" y="384">审批后恢复</text>
+  <text class="detail" x="452" y="411">操作者批准暂停的步骤</text>
+  <rect class="card teal" x="826" y="454" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="843" y="482">归档证据</text>
+  <text class="detail" x="843" y="509">保存报告与尝试记录</text>
+  <rect class="card teal" x="435" y="454" width="330" height="72" rx="10"/>
+  <text class="name teal-title" x="452" y="482">评估证据</text>
+  <text class="detail" x="452" y="509">使用独立评价</text>
+  <rect class="card base" x="44" y="454" width="330" height="72" rx="10"/>
+  <text class="name base-title" x="61" y="482">发起下一轮请求</text>
+  <text class="detail" x="61" y="509">评价与剩余预算均允许</text>
+  <text class="edge" x="1001" y="237" text-anchor="start">还有就绪步骤</text>
+  <text class="edge" x="1001" y="430" text-anchor="start">运行结束</text>
+</svg>
