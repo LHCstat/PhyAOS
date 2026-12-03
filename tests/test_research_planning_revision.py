@@ -3,6 +3,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from phyaos.research_plan import MAX_PLAN_BYTES
 from phyaos.research_planning import MAX_EVALUATION_BYTES, adopt_planning_proposal, prepare_planning_request
 from phyaos.research_planning import revise_planning_request
 from phyaos.research_workflow import ResearchWorkflow, digest
@@ -31,17 +32,22 @@ class PlanningRevisionTests(unittest.TestCase):
                    "status": "revise", "feedback": "进一步检查网格收敛。", **overrides}
         return (json.dumps(payload, ensure_ascii=False) + "\n").encode()
 
-    def revise(self, feedback_bytes=None, *, request=None, adoption=None, **options):
+    @staticmethod
+    def adoption_file(adoption):
+        return (json.dumps(adoption, ensure_ascii=False) + "\n").encode()
+
+    def revise(self, feedback_bytes=None, *, request=None, adoption=None, adoption_bytes=None, **options):
         if feedback_bytes is None:
             feedback_bytes = self.evidence()
+        if adoption_bytes is None:
+            adoption_bytes = self.adoption_file(self.adoption if adoption is None else adoption)
         controls = {
-            "expected_request_sha256": self.request_pin, "expected_plan_sha256": self.plan_pin,
+            "expected_request_sha256": self.request_pin, "expected_adoption_sha256": sha256(adoption_bytes).hexdigest(),
             "expected_feedback_sha256": sha256(feedback_bytes).hexdigest(), "remaining_seconds": 10.5,
             "remaining_rounds": 1, **options,
         }
         return revise_planning_request(
-            self.request if request is None else request, self.adoption if adoption is None else adoption,
-            feedback_bytes, **controls,
+            self.request if request is None else request, adoption_bytes, feedback_bytes, **controls,
         )
 
     def test_revision_is_reproducible_compatible_and_keeps_scope(self):
@@ -52,7 +58,8 @@ class PlanningRevisionTests(unittest.TestCase):
         run.assert_not_called()
         self.assertEqual(result, {
             "schema_version": 1, "status": "next_round", "request_sha256": self.request_pin,
-            "plan_sha256": self.plan_pin, "evaluation_sha256": sha256(raw).hexdigest(),
+            "plan_sha256": self.plan_pin, "adoption_sha256": sha256(self.adoption_file(self.adoption)).hexdigest(),
+            "evaluation_sha256": sha256(raw).hexdigest(),
             "remaining_seconds": 10.5, "remaining_rounds": 1, "next_request": result["next_request"],
         })
         child = result["next_request"]
@@ -84,7 +91,7 @@ class PlanningRevisionTests(unittest.TestCase):
     def test_all_independent_pins_and_original_file_bytes_are_checked(self):
         raw = self.evidence()
         evaluation_pin = sha256(raw).hexdigest()
-        for field in ("expected_request_sha256", "expected_plan_sha256", "expected_feedback_sha256"):
+        for field in ("expected_request_sha256", "expected_adoption_sha256", "expected_feedback_sha256"):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "pin"):
                 self.revise(**{field: "0" * 64})
         for altered in (raw.rstrip(), self.evidence(status="satisfied")):
@@ -92,6 +99,27 @@ class PlanningRevisionTests(unittest.TestCase):
                 self.revise(altered, expected_feedback_sha256=evaluation_pin)
         with self.assertRaisesRegex(ValueError, "plan"):
             self.revise(self.evidence(plan_sha256="0" * 64))
+        original = self.adoption_file(self.adoption)
+        with self.assertRaisesRegex(ValueError, "pin"):
+            self.revise(adoption_bytes=original.rstrip(), expected_adoption_sha256=sha256(original).hexdigest())
+        with_bom = b"\xef\xbb\xbf" + original
+        self.assertEqual(self.revise(adoption_bytes=with_bom)["adoption_sha256"], sha256(with_bom).hexdigest())
+        maximal = original.ljust(MAX_PLAN_BYTES + 3, b" ")
+        self.assertEqual(self.revise(adoption_bytes=maximal)["adoption_sha256"], sha256(maximal).hexdigest())
+        with self.assertRaisesRegex(ValueError, "bytes.*adoption"):
+            self.revise(adoption_bytes=maximal + b" ")
+
+    def test_rejects_repairing_the_same_plan_with_a_wider_request(self):
+        wider = prepare_planning_request(
+            self.request["goal"], self.request["project"], allowed_actions=["assert-equal", "agent-run"],
+            max_seconds=45, parallelism=2,
+        )
+        relinked = {**self.adoption, "request_sha256": wider["request_sha256"]}
+        with self.assertRaisesRegex(ValueError, "adoption.*pin"):
+            self.revise(
+                request=wider, adoption=relinked, expected_request_sha256=wider["request_sha256"],
+                expected_adoption_sha256=sha256(self.adoption_file(self.adoption)).hexdigest(),
+            )
 
     def test_rejects_other_request_or_expanded_adopted_plan(self):
         other = prepare_planning_request(
@@ -113,7 +141,6 @@ class PlanningRevisionTests(unittest.TestCase):
             with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "request|allowed"):
                 self.revise(
                     self.evidence(plan_sha256=pin), adoption={**self.adoption, "plan": plan, "plan_sha256": pin},
-                    expected_plan_sha256=pin,
                 )
 
     def test_rejects_invalid_and_oversized_evaluator_records(self):

@@ -139,17 +139,21 @@ def validate_adopted_plan(adoption, *, expected_plan_sha256) -> dict:
     return plan
 
 
-def _verify_evaluator_feedback(feedback_bytes, pin, plan_pin):
+def _read_pinned_json(payload, pin, *, label, max_bytes, wrapped=False):
     if not isinstance(pin, str) or not _SHA256.fullmatch(pin):
-        raise ValueError("Expected evaluation pin must be a SHA-256 digest")
-    if not isinstance(feedback_bytes, bytes) or not 1 <= len(feedback_bytes) <= MAX_EVALUATION_BYTES:
-        raise ValueError(f"Expected between 1 and {MAX_EVALUATION_BYTES} bytes from the evaluation file")
-    if sha256(feedback_bytes).hexdigest() != pin:
-        raise ValueError("The evaluation file does not match the expected pin")
+        raise ValueError(f"Expected {label} pin must be a SHA-256 digest")
+    if not isinstance(payload, bytes) or not 1 <= len(payload) <= max_bytes:
+        raise ValueError(f"Expected between 1 and {max_bytes} bytes from the {label} file")
+    if sha256(payload).hexdigest() != pin:
+        raise ValueError(f"The {label} file does not match the expected pin")
     try:
-        evaluation = load_plan_json(feedback_bytes.decode("utf-8-sig"))
+        return load_plan_json(payload.decode("utf-8-sig"), wrapped=wrapped)
     except ValueError as error:
-        raise ValueError(f"Invalid evaluation file: {error}") from error
+        raise ValueError(f"Invalid {label} file: {error}") from error
+
+
+def _verify_evaluator_feedback(feedback_bytes, pin, plan_pin):
+    evaluation = _read_pinned_json(feedback_bytes, pin, label="evaluation", max_bytes=MAX_EVALUATION_BYTES)
     if not isinstance(evaluation, dict) or evaluation.keys() != _EVALUATION_FIELDS:
         raise ValueError("Invalid evaluation fields")
     if type(evaluation["schema_version"]) is not int or evaluation["schema_version"] != 1:
@@ -167,19 +171,24 @@ def _verify_evaluator_feedback(feedback_bytes, pin, plan_pin):
 
 
 def revise_planning_request(
-    request, adoption, feedback_bytes, *,
-    expected_request_sha256, expected_plan_sha256, expected_feedback_sha256,
+    request, adoption_bytes, feedback_bytes, *,
+    expected_request_sha256, expected_adoption_sha256, expected_feedback_sha256,
     remaining_seconds, remaining_rounds,
 ) -> dict:
     """Prepare a next-round request offline from independently pinned feedback."""
     frozen = _verify_request(request, expected_request_sha256)
-    plan = validate_adopted_plan(adoption, expected_plan_sha256=expected_plan_sha256)
+    adoption = _read_pinned_json(adoption_bytes, expected_adoption_sha256, label="adoption",
+                                 max_bytes=MAX_PLAN_BYTES + 3, wrapped=True)
+    if not isinstance(adoption, dict):
+        raise ValueError("Invalid planning adoption fields")
+    plan = validate_adopted_plan(adoption, expected_plan_sha256=adoption.get("plan_sha256"))
+    plan_pin = adoption["plan_sha256"]
     controls = ("project", "max_seconds", "parallelism")
     if (adoption["request_sha256"] != frozen["request_sha256"] or plan["description"] != frozen["goal"]
             or any(plan[field] != frozen[field] for field in controls)):
         raise ValueError("Adopted plan does not match the frozen planning request")
     _validate_request_actions(plan, frozen)
-    evaluation = _verify_evaluator_feedback(feedback_bytes, expected_feedback_sha256, expected_plan_sha256)
+    evaluation = _verify_evaluator_feedback(feedback_bytes, expected_feedback_sha256, plan_pin)
     if (type(remaining_seconds) not in (int, float) or remaining_seconds < 0
             or isinstance(remaining_seconds, float) and not isfinite(remaining_seconds)):
         raise ValueError("Remaining seconds must be a finite non-negative number")
@@ -192,7 +201,7 @@ def revise_planning_request(
     elif remaining_seconds == 0 or remaining_rounds == 0:
         status = "budget_exhausted"
     else:
-        goal = f"{frozen['goal']}\n\nIndependent evaluator feedback for plan {expected_plan_sha256}\n"
+        goal = f"{frozen['goal']}\n\nIndependent evaluator feedback for plan {plan_pin}\n"
         next_request = prepare_planning_request(
             goal + evaluation["feedback"], frozen["project"],
             allowed_actions=[row["name"] for row in frozen["actions"]],
@@ -200,7 +209,8 @@ def revise_planning_request(
         )
         status = "next_round"
     return {
-        "schema_version": 1, "request_sha256": expected_request_sha256, "plan_sha256": expected_plan_sha256,
-        "evaluation_sha256": expected_feedback_sha256, "remaining_seconds": remaining_seconds,
+        "schema_version": 1, "request_sha256": expected_request_sha256, "plan_sha256": plan_pin,
+        "adoption_sha256": expected_adoption_sha256, "evaluation_sha256": expected_feedback_sha256,
+        "remaining_seconds": remaining_seconds,
         "remaining_rounds": remaining_rounds, "status": status, "next_request": next_request,
     }

@@ -69,16 +69,16 @@ from phyaos.research_planning import revise_planning_request
 
 revision = revise_planning_request(
     request,
-    adoption,
+    adoption_path.read_bytes(),
     evaluation_path.read_bytes(),
     expected_request_sha256=request_pin,
-    expected_plan_sha256=plan_pin,
+    expected_adoption_sha256=adoption_file_pin,
     expected_feedback_sha256=evaluation_file_pin,
     remaining_seconds=60,
     remaining_rounds=2,
 )
 ```
 
-修订记录保存独立的请求摘要、计划摘要、评价文件原始字节的 SHA-256 和操作者提供的剩余分配。若评价已满足目标，返回 `satisfied`。若需要修订但剩余时间或轮数为零，返回 `budget_exhausted`。两种情况下 `next_request` 都为空。
+修订入口复验独立保管的请求摘要、采用文件和评价文件的原始字节 SHA-256。上轮执行计划包含在采用记录中，系统复验其计划摘要和原始请求关联。修订报告保留这四个摘要和操作者提供的剩余分配。若评价已满足目标，返回 `satisfied`。若需要修订但剩余时间或轮数为零，返回 `budget_exhausted`。两种情况下 `next_request` 都为空。
 
 若需要修订且有剩余分配，返回 `next_round`。将 `next_request` 交给既有的提议与审核流程。子请求沿用原项目、动作范围及并行上限，时间上限取上轮与剩余分配的较小值，目标附上已审核反馈与上轮计划摘要。轮次与总时限的剩余分配由操作者提供，各轮执行仍由调度器执行自身的预算约束。
