@@ -14,7 +14,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
-from time import monotonic
+from time import monotonic, sleep
 from typing import Any
 from uuid import uuid4
 
@@ -79,6 +79,15 @@ def write_json(path: Path, payload: dict) -> None:
         temporary.write_text(
             json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=2) + "\n", encoding="utf-8"
         )
+        # Windows readers can briefly hold a handle that blocks atomic replacement.
+        for delay in (0.01, 0.02, 0.04, 0.08, 0.16):
+            try:
+                temporary.replace(path)
+                return
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in (5, 32, 33):
+                    raise
+                sleep(delay)
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)

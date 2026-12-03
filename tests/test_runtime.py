@@ -11,13 +11,37 @@ import unittest
 from unittest.mock import patch
 
 from phyaos.backends import ADAPTERS, AgentReply
-from phyaos.runtime import Runtime, Task, execute, find_on_path, resolve_command
+from phyaos.runtime import Runtime, Task, execute, find_on_path, resolve_command, write_json
 
 
 def git(path, *args):
     return subprocess.check_output(
         ["git", "-C", str(path), *args], stderr=subprocess.PIPE, text=True
     ).strip()
+
+
+class JsonWriteTests(unittest.TestCase):
+    def test_atomic_replacement_retries_transient_windows_sharing_conflict(self):
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "state.json"
+            write_json(target, {"revision": 1})
+            old_replace = Path.replace
+            attempts = []
+
+            def replace(source, destination):
+                attempts.append(destination)
+                if len(attempts) < 3:
+                    self.assertEqual(json.loads(target.read_bytes()), {"revision": 1})
+                    error = PermissionError("temporary Windows sharing conflict")
+                    error.winerror = 5 if len(attempts) == 1 else 32
+                    raise error
+                return old_replace(source, destination)
+
+            with patch.object(Path, "replace", replace):
+                write_json(target, {"revision": 2})
+            self.assertEqual(len(attempts), 3)
+            self.assertEqual(json.loads(target.read_bytes()), {"revision": 2})
+            self.assertEqual(list(Path(directory).iterdir()), [target])
 
 
 class AdapterTests(unittest.TestCase):
