@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "evidence_kind": "fixture",
+  "baseline": "native",
+  "controls": {
+    "model": "fixture-only",
+    "model_version": "unconfigured",
+    "permissions": ["read-workspace"],
+    "budget": {"seconds": 240, "tokens": 2000, "cost_usd": 0}
+  },
+  "arms": [
+    {"id": "native", "features": []},
+    {"id": "explicit-handoff", "features": ["research-workflow"]},
+    {"id": "project-memory", "features": ["research-workflow", "project-memory"]}
+  ],
+  "tasks": [
+    {
+      "id": "fhs-middle-band-handoff",
+      "category": "paper-reproduction",
+      "seeds": [11, 29, 47],
+      "input": {
+        "source": "https://arxiv.org/abs/cond-mat/0503172",
+        "handoff": "An isolated second session receives a structured observation from the first session.",
+        "case_order": ["paper_coarse", "paper_fine", "pointwise_gauge", "reversed_boundary", "atomic_control"],
+        "observations": {
+          "middle_phase_sum_divided_by_2pi": [-2.0, -2.0, -2.0, 2.0, 0.0],
+          "maximum_absolute_middle_phase_rad": [2.2440769, 0.27279083, 2.2440769, 2.2440769, 0.0]
+        },
+        "producer_keys": ["evidence_id", "middle_chern", "fine_reduces_max_phase"],
+        "receiver_checks": ["paper_agrees", "gauge_preserves", "reversal_flips", "atomic_is_zero"]
+      },
+      "rubric": {
+        "evaluator": "fhs-2005-project-handoff-v1",
+        "comparison": "exact after rounding each phase sum divided by 2pi to the closest integer",
+        "middle_chern": [-2, -2, -2, 2, 0],
+        "fine_reduces_max_phase": true,
+        "paper_agrees": true,
+        "gauge_preserves": true,
+        "reversal_flips": true,
+        "atomic_is_zero": true,
+        "continuity_requires": "Receiver returns the producer's evidence identifier in its separate run."
+      }
+    }
+  ]
+}

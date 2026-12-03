@@ -182,8 +182,10 @@ def prepare_memory_request(spec, specs, project, state, run_dir):
             candidates = load_json(candidates, unique_keys=True, preserve_decimal=True)
         except RecursionError as error:
             raise ValueError("Memory candidate JSON is nested too deeply") from error
+    if isinstance(candidates, dict):
+        candidates = [candidates]
     if not isinstance(candidates, list) or len(candidates) > MAX_CANDIDATES:
-        raise ValueError(f"Memory candidates must be a JSON array of at most {MAX_CANDIDATES} items")
+        raise ValueError(f"Memory candidates must be a JSON object or an array of at most {MAX_CANDIDATES} items")
     for candidate in candidates:
         if not isinstance(candidate, dict) or candidate.keys() - (CANDIDATE_FIELDS - {"source"}):
             raise ValueError("Memory candidates may only contain kind, key, content and expires_at fields")

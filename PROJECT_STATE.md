@@ -61,6 +61,8 @@
 
 ### 里程碑 B · 首批集成
 
+- 2026-12-03 接续验收报告，优先使用获授权的本机 Claude Code 和 Antigravity 做公开 FHS 接力预试验。FHS 归档独立通过 37 项数值检查，Claude 一次只读调用结果一致。旧自动采集在返回单个 JSON 对象时拒绝写入，经人工复核将一条公开事实登记为项目记忆，并核对后续冻结快照与提示的来源。Antigravity 已启动，因本机账户待登录退出。已修复单对象采集，离线回放真实归档经审批后写入，无额外 Claude 调用。独立验收复跑 19 项记忆和 Agent 工作流测试。 [验收与配对设计](docs/VALIDATION.md)
+
 - P1-04 的计划校验和离线调度整合为 `59e35fd`、`01a7b92`。`f8785a0` 加入 FHS 2005 中英文单行规划。独立验收验证并行、失败重试、中断恢复、总时限、审批、真实离线 FHS 数值计算与归档独立评价。已修复步骤目录冲突、跨期限审批、归档文件篡改与单独替换运行 ID。显式计划可复用本地记忆、现有 Runtime 记录、Skill 证据和已发布工具。任意目标规划、动态迭代与有预算的 Agent 实际执行仍待集成。 [工作流文档](docs/RESEARCH_WORKFLOW.md) · [Python DAG 工具](https://docs.python.org/3/library/graphlib.html)
 - P1-05 的共享记忆整合为 `eea1442`、`2f4ae10` 和 `e634d55`。工作流自动保存相关项目上下文和带运行来源的结果摘要。独立验收验证 SQLite v1 迁移、项目隔离、失败事务回滚、到期边界、未核实事实与 Windows MCP SDK 2.3.0 实际 stdio。三种真实 Agent 的连续协作仍待取得运行授权与证据。 [共享记忆文档](docs/MEMORY_SERVICE.md) · [SQLite 事务](https://www.sqlite.org/lang_transaction.html) · [MCP 规范](https://modelcontextprotocol.io/specification/latest)
 - P1-06 的能力登记与离线诊断整合为 `d580f7c`、`01b1353` 和 `0b33f72`。路由复用有序候选与能力过滤，独立审查验证离线诊断零后端启动和布尔授权边界。三个 CLI 的历史只读成功记录与本次离线证据分开标注。新的真实账户端到端矩阵待获授权运行。 [后端能力文档](docs/BACKEND_CAPABILITIES.md)

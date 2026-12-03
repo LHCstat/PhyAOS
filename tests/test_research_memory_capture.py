@@ -172,6 +172,35 @@ class ResearchMemoryCaptureTests(TestCase):
             self.workflow.run(plan, approve=("capture", "researcher"))
         self.assert_missing_candidate()
 
+    def test_single_archived_agent_candidate_keeps_the_same_approval_and_source_binding(self):
+        agent = {"id": "origin-agent", "action": "agent-run", "approval": True,
+                 "inputs": {"prompt": "Report one observation.", "required": [], "backend": "claude"}}
+        plan = self.plan(agent, self.capture({"$step": "origin-agent", "field": "response"}, after=["origin-agent"]))
+        permit = {"repo": str(self.root), "base_commit": "a" * 40, "backends": ["claude"],
+                  "max_invocations": 1, "include_memory": False, "allow_conditional": False}
+        response = json.dumps(self.candidate)
+        with patch("phyaos.research_workflow.run_research_agent", return_value={
+            "status": "succeeded", "response": response, "backend": "claude",
+        }) as provider:
+            initialized = self.workflow.run(plan, agent_permit=permit)
+            self.assertEqual(initialized["steps"]["origin-agent"]["status"], "waiting_approval")
+            waiting = self.workflow.run(plan, approve=("origin-agent", "researcher"), agent_permit=permit)
+            self.assertEqual(waiting["steps"]["capture"]["status"], "waiting_approval")
+            self.assert_missing_candidate()
+            preview = json.loads(self.preview(waiting).read_text(encoding="utf-8"))
+            self.assertEqual(preview["candidates"], [self.candidate])
+            attempt = waiting["steps"]["origin-agent"]["attempts"][-1]
+            self.assertEqual(preview["origin"]["artifact_sha256"], attempt["artifacts"]["agent-result.json"])
+            recorded = json.loads((Path(waiting["directory"]) / attempt["directory"] / "agent-result.json")
+                                  .read_text(encoding="utf-8"))
+            self.assertEqual(recorded["response"], response)
+            completed = self.workflow.run(plan, approve=("capture", "researcher"), agent_permit=permit)
+        provider.assert_called_once()
+        self.assertEqual(completed["status"], "succeeded")
+        entry, = self.versions()
+        self.assertEqual(entry["content"], self.candidate["content"])
+        self.assertEqual(entry["trust"], "unverified")
+
     def test_cancellation_during_transaction_rolls_back_the_batch(self):
         waiting = self.workflow.run(self.plan(self.capture()))
         request = json.loads(self.preview(waiting).read_text(encoding="utf-8"))

@@ -39,7 +39,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 | `backend-route` | `allowed` 后端列表、`required` 能力列表与 `permission`，输出候选顺序 |
 | `agent-run` | `prompt`、`required` 能力列表与 `backend`。`null` 选择符合许可的首个后端 |
 | `memory-recall` | 同一工作流的 `project`，以及字符串或 `null` 的 `query` |
-| `memory-capture` | `candidates`，内嵌候选数组或直接依赖的单一输出字段，需要步骤审批 |
+| `memory-capture` | `candidates`，内嵌候选对象、候选数组或直接依赖的单一输出字段，需要步骤审批 |
 | `skill-capture` | `name` 与内联失败证据 `evidence`，保存至本次尝试 |
 | `runtime-show` | 本地共享状态中的 `run_id` |
 | `tool-call` | 已发布的工具 `name`、固定 `version` 和 JSON `input`，需要本地 Docker |
@@ -101,7 +101,7 @@ python -m phyaos research examples/research/fhs.md --approve review LOCAL_REVIEW
 
 ## 审批并保存项目记忆
 
-`memory-capture` 接受最多 64 条结构化候选。字段为 `kind`、`key`、`content` 和可选的带时区 `expires_at`。在现有文本清理后，键和正文分别限 160 和 3000 字符。输入可为 JSON 数组或仅包含该数组的 JSON 文本，例如直接使用上游 Agent 的 `response`。系统限制 JSON 文本和审批请求各不超过 1 MiB，拒绝重复 JSON 键、非法候选字段及不合法的文本，任一候选不合格时整批失败。候选不能提供项目、来源或核验状态。 [记忆类型与时效](MEMORY_SERVICE.md#结构化候选)
+`memory-capture` 接受一条结构化候选或最多 64 条的数组。字段为 `kind`、`key`、`content` 和可选的带时区 `expires_at`。在现有文本清理后，键和正文分别限 160 和 3000 字符。可以直接使用上游 Agent 的 `response`，其中只能包含候选对象或数组的 JSON 文本。单条候选在审批预览中显示为一项数组，来源仍绑定原始归档。系统限制 JSON 文本和审批请求各不超过 1 MiB，拒绝重复 JSON 键、非法候选字段及不合法的文本，任一候选不合格时整批失败。候选不能提供项目、来源或核验状态。 [记忆类型与时效](MEMORY_SERVICE.md#结构化候选)
 
 下面的步骤可接在已有 `origin-agent` 动作之后。`response` 只需提供候选字段。对 Agent 来源，预览与审批都会核对实际归档字节及步骤输出摘要。归档缺失或两者不符时，审批与写入均被拒绝。
 
