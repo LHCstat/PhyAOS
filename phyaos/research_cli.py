@@ -44,6 +44,20 @@ def add_research_command(commands):
     revise.add_argument("--evaluation-sha256", required=True)
     revise.add_argument("--remaining-seconds", metavar="SECONDS", required=True)
     revise.add_argument("--remaining-rounds", type=int, required=True)
+    init_session = actions.add_parser("init-session", help="freeze a shared planning deadline and total round limit")
+    init_session.add_argument("session", type=Path)
+    init_session.add_argument("request", type=Path)
+    init_session.add_argument("--request-sha256", required=True)
+    init_session.add_argument("--max-seconds", type=int, required=True)
+    init_session.add_argument("--max-rounds", type=int, required=True)
+    revise_session = actions.add_parser("revise-session", help="advance a planning session from pinned feedback")
+    revise_session.add_argument("session", type=Path)
+    revise_session.add_argument("request", type=Path)
+    revise_session.add_argument("adoption", type=Path)
+    revise_session.add_argument("evaluation", type=Path)
+    revise_session.add_argument("--request-sha256", required=True)
+    revise_session.add_argument("--adoption-sha256", required=True)
+    revise_session.add_argument("--evaluation-sha256", required=True)
 
 
 def agent_options(args):
@@ -77,7 +91,14 @@ def run_planning_command(args):
     if args.planning_action == "prepare":
         return prepare_planning_request(_read_document(args.goal), args.project, allowed_actions=args.action,
                                         max_seconds=load_plan_json(args.max_seconds), parallelism=args.parallelism)
-    if args.planning_action == "revise":
+    if args.planning_action == "init-session":
+        from .research_planning_session import init_planning_session
+
+        return init_planning_session(
+            args.session, load_plan_json(_read_document(args.request)), expected_request_sha256=args.request_sha256,
+            max_seconds=args.max_seconds, max_rounds=args.max_rounds,
+        )
+    if args.planning_action in ("revise", "revise-session"):
         from .research_planning import MAX_EVALUATION_BYTES, revise_planning_request
 
         request = load_plan_json(_read_document(args.request))
@@ -85,9 +106,14 @@ def run_planning_command(args):
             adoption = stream.read(MAX_PLAN_BYTES + 4)
         with args.evaluation.open("rb") as stream:
             feedback = stream.read(MAX_EVALUATION_BYTES + 1)
+        pins = {"expected_request_sha256": args.request_sha256, "expected_adoption_sha256": args.adoption_sha256,
+                "expected_feedback_sha256": args.evaluation_sha256}
+        if args.planning_action == "revise-session":
+            from .research_planning_session import revise_planning_session
+
+            return revise_planning_session(args.session, request, adoption, feedback, **pins)
         return revise_planning_request(
-            request, adoption, feedback, expected_request_sha256=args.request_sha256,
-            expected_adoption_sha256=args.adoption_sha256, expected_feedback_sha256=args.evaluation_sha256,
+            request, adoption, feedback, **pins,
             remaining_seconds=load_plan_json(args.remaining_seconds), remaining_rounds=args.remaining_rounds,
         )
     return adopt_planning_proposal(load_plan_json(_read_document(args.request)),
