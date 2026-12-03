@@ -35,6 +35,15 @@ def add_research_command(commands):
     adopt.add_argument("request", type=Path)
     adopt.add_argument("proposal", type=Path)
     adopt.add_argument("--sha256", required=True, help="independently recorded planning request SHA-256")
+    revise = actions.add_parser("revise", help="prepare another planning round from independently pinned feedback")
+    revise.add_argument("request", type=Path)
+    revise.add_argument("adoption", type=Path)
+    revise.add_argument("evaluation", type=Path)
+    revise.add_argument("--request-sha256", required=True)
+    revise.add_argument("--adoption-sha256", required=True)
+    revise.add_argument("--evaluation-sha256", required=True)
+    revise.add_argument("--remaining-seconds", metavar="SECONDS", required=True)
+    revise.add_argument("--remaining-rounds", type=int, required=True)
 
 
 def agent_options(args):
@@ -68,6 +77,19 @@ def run_planning_command(args):
     if args.planning_action == "prepare":
         return prepare_planning_request(_read_document(args.goal), args.project, allowed_actions=args.action,
                                         max_seconds=load_plan_json(args.max_seconds), parallelism=args.parallelism)
+    if args.planning_action == "revise":
+        from .research_planning import MAX_EVALUATION_BYTES, revise_planning_request
+
+        request = load_plan_json(_read_document(args.request))
+        with args.adoption.open("rb") as stream:
+            adoption = stream.read(MAX_PLAN_BYTES + 4)
+        with args.evaluation.open("rb") as stream:
+            feedback = stream.read(MAX_EVALUATION_BYTES + 1)
+        return revise_planning_request(
+            request, adoption, feedback, expected_request_sha256=args.request_sha256,
+            expected_adoption_sha256=args.adoption_sha256, expected_feedback_sha256=args.evaluation_sha256,
+            remaining_seconds=load_plan_json(args.remaining_seconds), remaining_rounds=args.remaining_rounds,
+        )
     return adopt_planning_proposal(load_plan_json(_read_document(args.request)),
                                    load_plan_json(_read_document(args.proposal)),
                                    expected_request_sha256=args.sha256)

@@ -64,6 +64,10 @@ result = ResearchWorkflow(Path(".phyaos/runs")).run(plan)
 
 独立评价方保存 UTF-8 JSON 文件，包含整数 `schema_version: 1`、上轮的 `plan_sha256`、`status` 和 `feedback`。评价状态为 `satisfied` 或 `revise`。评价方应在规划前确认反馈可提供给下一轮规划器。文件上限为 64 KiB，反馈为最多 4096 UTF-8 字节的非空文本。
 
+```sh
+python -m phyaos research-plan revise request.json adoption.json evaluation.json --request-sha256 PINNED_REQUEST_SHA256 --adoption-sha256 PINNED_ADOPTION_FILE_SHA256 --evaluation-sha256 PINNED_EVALUATION_FILE_SHA256 --remaining-seconds 60 --remaining-rounds 2 > revision.json
+```
+
 ```python
 from phyaos.research_planning import revise_planning_request
 
