@@ -49,4 +49,19 @@ report = evaluate_paper_attempt(
 | `resource_limit` | 通过项和 `false` 项均为零，且至少一项记录资源受限 |
 | `insufficient` | 全部缺少测量记录 |
 
-该接口只处理结构化数据。证据摘要用于关联外部记录，核验相应的证据内容和判断真实科研复现需要上游工作流完成。
+## 本地证据字节核验
+
+设定 `evidence_root` 时，每条已提交的 `measured` 和 `resource_limit` 记录都需对应 `ROOT/<evidence_sha256>` 下的常规文件。文件名使用小写的 64 位十六进制摘要且省略扩展名。可选指标的记录也需要证据。评估使用原始文件字节计算 SHA-256，拒绝缺失、摘要不符、链接、重解析点及非常规文件。
+
+```python
+from pathlib import Path
+
+report = evaluate_paper_attempt(
+    rubric,
+    external_attempt,
+    expected_rubric_sha256=independently_pinned_rubric_sha256,
+    evidence_root=Path("measurement-evidence"),
+)
+```
+
+成功时，`evidence_verification` 的 `mode` 为 `local_sha256`，`files` 为核验通过的不同文件摘要数。省略 `evidence_root` 时报告沿用原有字段。量化判定依据评分方提交的数值和单位，复现工作流负责独立核验数值来源、文件内容与科研结论。

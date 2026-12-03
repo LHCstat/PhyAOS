@@ -1,7 +1,13 @@
 from copy import deepcopy
 from decimal import localcontext
+from hashlib import sha256
 import json
+from pathlib import Path
+import stat
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 from phyaos.paper_evaluation import evaluate_paper_attempt, freeze_paper_rubric
 
@@ -131,3 +137,78 @@ class PaperEvaluationTests(TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertEqual(report["metrics"][0]["absolute_error"], "2E+308")
         json.dumps(report, allow_nan=False)
+
+    def test_opt_in_verifies_original_bytes_once_per_digest_for_all_supplied_metrics(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            measurements = b"\xff\x00synthetic log line\r\n"
+            diagnostic = b"separate optional result"
+            shared_digest = sha256(measurements).hexdigest()
+            optional_digest = sha256(diagnostic).hexdigest()
+            (root / shared_digest).write_bytes(measurements)
+            (root / optional_digest).write_bytes(diagnostic)
+            rows = ({**measured("main", 0.32), "evidence_sha256": shared_digest.upper()},
+                    {**limited("secondary"), "evidence_sha256": shared_digest},
+                    {**measured("diagnostic", 99), "evidence_sha256": optional_digest})
+            legacy = self.assess(*rows)
+            verified = evaluate_paper_attempt(self.rubric, attempt_for(self.rubric, *rows),
+                                              expected_rubric_sha256=self.pin, evidence_root=root)
+        self.assertNotIn("evidence_verification", legacy)
+        self.assertEqual(verified, {**legacy, "evidence_verification": {"mode": "local_sha256", "files": 2}})
+        self.assertEqual(verified["status"], "partially")
+
+    def test_requested_evidence_rejects_missing_changed_or_nonregular_payload(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            data = b"synthetic optional diagnostics"
+            digest = sha256(data).hexdigest()
+            path = root / digest
+            attempt = attempt_for(self.rubric, {**limited("diagnostic"), "evidence_sha256": digest})
+            with self.assertRaisesRegex(ValueError, "diagnostic.*Cannot access"):
+                evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin, evidence_root=root)
+            path.write_bytes(data.swapcase())
+            with self.assertRaisesRegex(ValueError, "diagnostic.*SHA-256"):
+                evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin, evidence_root=root)
+            path.unlink()
+            path.mkdir()
+            with self.assertRaisesRegex(ValueError, "diagnostic.*regular file"):
+                evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin, evidence_root=root)
+
+    def test_rejects_redirected_path_and_reparse_point_before_hashing(self):
+        with TemporaryDirectory() as folder:
+            sandbox = Path(folder).resolve()
+            root = sandbox / "evidence"
+            root.mkdir()
+            data = b"synthetic evidence"
+            digest = sha256(data).hexdigest()
+            path = root / digest
+            path.write_bytes(data)
+            attempt = attempt_for(self.rubric, {**measured("main"), "evidence_sha256": digest})
+            original_resolve, original_lstat = Path.resolve, Path.lstat
+
+            def redirect(selected, *args, **kwargs):
+                return sandbox / digest if selected == path else original_resolve(selected, *args, **kwargs)
+
+            with patch.object(Path, "resolve", new=redirect), self.assertRaisesRegex(ValueError, "redirected"):
+                evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin, evidence_root=root)
+            for link in (root, path):
+                def reparse(selected):
+                    info = original_lstat(selected)
+                    return SimpleNamespace(st_mode=info.st_mode, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT) \
+                        if selected == link else info
+
+                with self.subTest(link=link), patch.object(Path, "lstat", new=reparse), \
+                        self.assertRaisesRegex(ValueError, "link or reparse point"):
+                    evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin, evidence_root=root)
+
+    def test_valid_empty_evidence_root_discloses_zero_checked_files(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            attempt = attempt_for(self.rubric)
+            verified = evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin, evidence_root=root)
+            self.assertEqual(verified["evidence_verification"], {"mode": "local_sha256", "files": 0})
+            self.assertEqual(verified["status"], "insufficient")
+            for invalid in (root / "missing", Path(__file__)):
+                with self.subTest(root=invalid), self.assertRaisesRegex(ValueError, "evidence root"):
+                    evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin,
+                                           evidence_root=invalid)

@@ -1,7 +1,6 @@
 """Freeze declared paper references and the local evidence available for a study."""
 
 from hashlib import file_digest
-from itertools import chain
 import os
 from pathlib import Path
 import re
@@ -115,20 +114,25 @@ def _source_definition(source):
     return result
 
 
+def _is_link_or_reparse(info):
+    return (stat.S_ISLNK(info.st_mode)
+            or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT))
+
+
 def _check_path(path, root):
     relative = path.relative_to(root).as_posix()
-    _relative_path(relative)
+    parts = _relative_path(relative)
     try:
+        entry = root
+        for part in parts:
+            entry /= part
+            info = entry.lstat()
+            if _is_link_or_reparse(info):
+                raise ValueError(f"Evidence path contains a link or reparse point: {relative}")
         resolved = path.resolve(strict=True)
         if resolved != path or not resolved.is_relative_to(root):
             raise ValueError(f"Evidence path is redirected or outside the intake root: {relative}")
-        for entry in chain((path,), path.parents):
-            if entry == root:
-                break
-            info = entry.lstat()
-            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-                raise ValueError(f"Evidence path contains a link or reparse point: {relative}")
-        return path.lstat()
+        return info
     except OSError as error:
         raise ValueError(f"Cannot access local evidence: {relative}") from error
 
@@ -137,8 +141,12 @@ def _stamp(info):
     return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns
 
 
+def _open_for_hashing(path, flags):
+    return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+
 def _hash_file(path, info):
-    with path.open("rb") as stream:
+    with open(path, "rb", opener=_open_for_hashing) as stream:
         actual = os.fstat(stream.fileno())
         if _stamp(actual) != _stamp(info):
             raise ValueError("Local file changed before hashing")

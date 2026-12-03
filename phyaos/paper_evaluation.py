@@ -1,9 +1,13 @@
 """Score supplied quantitative measurements against an independently pinned paper rubric."""
 
 from decimal import Context, Decimal
+import os
+from pathlib import Path
 import re
+import stat
 
 from .autoresearch import json_digest, numeric_score
+from .paper_intake import _check_path, _hash_file, _is_link_or_reparse
 
 
 _RUBRIC_FIELDS = {"schema_version", "paper_manifest_sha256", "metrics"}
@@ -134,6 +138,43 @@ def _bound_attempt(attempt, rubric):
             "measurements": [measurements[key] for key in sorted(measurements)]}
 
 
+def _evidence_directory(root):
+    try:
+        root = Path(root).absolute()
+        for entry in (*reversed(root.parents), root):
+            info = entry.lstat()
+            if _is_link_or_reparse(info):
+                raise ValueError("The measurement evidence root contains a link or reparse point")
+            if not stat.S_ISDIR(info.st_mode):
+                raise ValueError("The measurement evidence root must be a directory")
+        resolved = root.resolve(strict=True)
+        if resolved != Path(os.path.abspath(root)):
+            raise ValueError("The measurement evidence root must be a direct directory path")
+    except (OSError, RuntimeError) as error:
+        raise ValueError("Cannot access the measurement evidence root") from error
+    return resolved
+
+
+def _verify_local_evidence(measurements, root):
+    root = _evidence_directory(root)
+    verified = set()
+    for row in measurements:
+        digest = row["evidence_sha256"]
+        if digest in verified:
+            continue
+        path = root / digest
+        try:
+            info = _check_path(path, root)
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("Evidence must be a regular file")
+            if _hash_file(path, info)["sha256"] != digest:
+                raise ValueError("Local evidence SHA-256 does not match the measurement")
+        except (OSError, ValueError, RuntimeError) as error:
+            raise ValueError(f"Measurement {row['metric_id']} evidence {digest}: {error}") from error
+        verified.add(digest)
+    return {"mode": "local_sha256", "files": len(verified)}
+
+
 def _absolute_error(value, target):
     measured, expected = Decimal(str(value)), Decimal(str(target))
     # Allow for alignment of widely separated exponents and one possible carry.
@@ -173,17 +214,22 @@ def _outcome(counts):
     return "insufficient"
 
 
-def evaluate_paper_attempt(frozen_rubric: dict, attempt: dict, *, expected_rubric_sha256: str) -> dict:
-    """Evaluate committed observations using a rubric pin from the independent evaluator."""
+def evaluate_paper_attempt(frozen_rubric: dict, attempt: dict, *, expected_rubric_sha256: str,
+                           evidence_root: Path | None = None) -> dict:
+    """Evaluate committed observations and optionally verify their local evidence bytes."""
     rubric = _verified_rubric(frozen_rubric, expected_rubric_sha256)
     bound = _bound_attempt(attempt, rubric)
+    evidence = _verify_local_evidence(bound["measurements"], evidence_root) if evidence_root is not None else None
     observations = {value["metric_id"]: value for value in bound["measurements"]}
     results = [_evaluate_metric(metric, observations.get(metric["id"])) for metric in rubric["metrics"]]
     counts = dict.fromkeys(_VERDICTS, 0)
     for result in results:
         if result["required"]:
             counts[result["status"]] += 1
-    return {"schema_version": 1, "attempt_id": bound["attempt_id"],
-            "paper_manifest_sha256": bound["paper_manifest_sha256"], "rubric_sha256": bound["rubric_sha256"],
-            "attempt_sha256": json_digest(bound), "status": _outcome(counts), "required_metrics": counts,
-            "metrics": results}
+    report = {"schema_version": 1, "attempt_id": bound["attempt_id"],
+              "paper_manifest_sha256": bound["paper_manifest_sha256"], "rubric_sha256": bound["rubric_sha256"],
+              "attempt_sha256": json_digest(bound), "status": _outcome(counts), "required_metrics": counts,
+              "metrics": results}
+    if evidence is not None:
+        report["evidence_verification"] = evidence
+    return report
