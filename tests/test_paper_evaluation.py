@@ -212,3 +212,30 @@ class PaperEvaluationTests(TestCase):
                 with self.subTest(root=invalid), self.assertRaisesRegex(ValueError, "evidence root"):
                     evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin,
                                            evidence_root=invalid)
+
+    def test_accepts_directory_alias_only_when_it_has_the_same_filesystem_identity(self):
+        with TemporaryDirectory() as folder:
+            workspace = Path(folder).resolve()
+            alias, canonical = workspace / "short-name", workspace / "canonical-name"
+            alias.mkdir()
+            canonical.mkdir()
+            evidence = b"verified source bytes"
+            digest = sha256(evidence).hexdigest()
+            (canonical / digest).write_bytes(evidence)
+            attempt = attempt_for(self.rubric, {**measured("main"), "evidence_sha256": digest})
+            original_resolve, original_lstat = Path.resolve, Path.lstat
+            identity = alias.lstat()
+
+            def resolve(path, *args, **kwargs):
+                return canonical if path == alias else original_resolve(path, *args, **kwargs)
+
+            def same_directory_stat(path):
+                return identity if path == canonical else original_lstat(path)
+
+            with patch.object(Path, "resolve", new=resolve):
+                with self.assertRaisesRegex(ValueError, "direct directory path"):
+                    evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin, evidence_root=alias)
+                with patch.object(Path, "lstat", new=same_directory_stat):
+                    report = evaluate_paper_attempt(self.rubric, attempt, expected_rubric_sha256=self.pin,
+                                                    evidence_root=alias)
+            self.assertEqual(report["evidence_verification"], {"mode": "local_sha256", "files": 1})

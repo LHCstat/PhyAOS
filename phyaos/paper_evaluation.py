@@ -149,7 +149,9 @@ def _evidence_directory(root):
                 raise ValueError("The measurement evidence root must be a directory")
         resolved = root.resolve(strict=True)
         if resolved != Path(os.path.abspath(root)):
-            raise ValueError("The measurement evidence root must be a direct directory path")
+            # Windows may expand a short directory name while resolving it.
+            if not info.st_ino or not os.path.samestat(info, resolved.lstat()):
+                raise ValueError("The measurement evidence root must be a direct directory path")
     except (OSError, RuntimeError) as error:
         raise ValueError("Cannot access the measurement evidence root") from error
     return resolved

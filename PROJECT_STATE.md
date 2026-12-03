@@ -86,6 +86,8 @@
 - `802eb52` 和 `8086c79` 均通过全部 11 个托管作业。修复分别覆盖 Ubuntu 与 Windows 的计划深度边界和紧凑序列化的字节边界。 [深度修复 CI](https://github.com/LHCstat/PhyAOS/actions/runs/46954672690) · [字节修复 CI](https://github.com/LHCstat/PhyAOS/actions/runs/46992433559)
 - `4c26e31` 的 11 个托管作业通过，验证已审批的项目记忆采集及 PhyBench 评分记录入口。 [主线 CI](https://github.com/LHCstat/PhyAOS/actions/runs/47002178304)
 - 同一批本机 Windows 全套 337 项中的一个工作流测试在 `Path.replace` 抛出 WinError 5。用只读句柄占用现有 `state.json` 可复现同样的替换失败。修复仅对 Windows 短暂拒绝访问、共享或锁冲突等待并尝试原子替换，总等待上限约 0.31 秒。持续失败仍保留旧记录并报错。托管 Windows 三版本未出现该错误。
+- `afd3c78` 的本机 Windows 全套 342 项完成，337 项通过，5 项真实 Docker 跳过。托管 Windows 的三个版本均拒绝了测试使用的有效证据目录，触发位置为规范化前后的路径字符串比较。修复在拒绝路径重解析点之后验证目录文件系统身份，以接受同一目录的别名，继续拒绝不同目录。Linux Docker 作业通过。 [托管运行](https://github.com/LHCstat/PhyAOS/actions/runs/47009785443)
+- 五篇参考对照经独立验收也通过真实本地文件核验。已复制受控参考证据并对 12 个指标检验 SHA-256，全部可重读，五次有意改变字节均被拒绝。通过的数据来自参考侧。候选运行、真实 Agent 接力和 PhyBench 实际对照实验仍待验收。
 
 ## 第一轮 · 阶段与范围
 
