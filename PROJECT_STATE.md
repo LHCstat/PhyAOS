@@ -62,6 +62,8 @@
 ### 里程碑 B · 首批集成
 
 - 2026-12-03 接续验收报告，优先使用获授权的本机 Claude Code 和 Antigravity 做公开 FHS 接力预试验。FHS 归档独立通过 37 项数值检查，Claude 一次只读调用结果一致。旧自动采集在返回单个 JSON 对象时拒绝写入，经人工复核将一条公开事实登记为项目记忆，并核对后续冻结快照与提示的来源。Antigravity 已启动，因本机账户待登录退出。已修复单对象采集，离线回放真实归档经审批后写入，无额外 Claude 调用。独立验收复跑 19 项记忆和 Agent 工作流测试。 [验收与配对设计](docs/VALIDATION.md)
+- 2026-12-04 使用已审批的采集回放条目复跑真实 Antigravity 接收。提供的冻结记忆只含一条公共 FHS 观测，接收回复的七个字段全部与独立参考一致。未追加 Claude 调用。该次验收覆盖真实双后端与回放采集，持续实时采集、第三个 CLI 和受控对照仍待验证。 [真实接收端复验](docs/VALIDATION.md#真实接收端复验--2026-12-04)
+- `da48b57`、`ee6a68a` 加入持久化规划会话，由冻结期限与累计轮数计算下一轮可用分配。按独立审查修正证据检查跨截止线、最大合法请求回执重开和畸形账本诊断。公开 FHS 本地实跑两轮均通过独立归档校验，重提不重复记账，第二轮停止在 `satisfied`。这项会话预算用于规划交接，仍需分别控制各轮执行和账户成本。 [多轮规划预算](docs/RESEARCH_PLANNING.md#持久化多轮规划预算)
 
 - P1-04 的计划校验和离线调度整合为 `59e35fd`、`01a7b92`。`f8785a0` 加入 FHS 2005 中英文单行规划。独立验收验证并行、失败重试、中断恢复、总时限、审批、真实离线 FHS 数值计算与归档独立评价。已修复步骤目录冲突、跨期限审批、归档文件篡改与单独替换运行 ID。显式计划可复用本地记忆、现有 Runtime 记录、Skill 证据和已发布工具。任意目标规划、动态迭代与有预算的 Agent 实际执行仍待集成。 [工作流文档](docs/RESEARCH_WORKFLOW.md) · [Python DAG 工具](https://docs.python.org/3/library/graphlib.html)
 - P1-05 的共享记忆整合为 `eea1442`、`2f4ae10` 和 `e634d55`。工作流自动保存相关项目上下文和带运行来源的结果摘要。独立验收验证 SQLite v1 迁移、项目隔离、失败事务回滚、到期边界、未核实事实与 Windows MCP SDK 2.3.0 实际 stdio。三种真实 Agent 的连续协作仍待取得运行授权与证据。 [共享记忆文档](docs/MEMORY_SERVICE.md) · [SQLite 事务](https://www.sqlite.org/lang_transaction.html) · [MCP 规范](https://modelcontextprotocol.io/specification/latest)

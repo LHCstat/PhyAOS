@@ -41,11 +41,15 @@ def _read_session(path):
         payload = stream.read(_MAX_SESSION_BYTES + 1)
     if len(payload) > _MAX_SESSION_BYTES:
         raise ValueError("Planning session exceeds its byte limit")
-    session = load_json(payload.decode("utf-8"), unique_keys=True)
-    if not isinstance(session, dict) or session.keys() != _SESSION_FIELDS | {"session_sha256"}:
-        raise ValueError("Invalid planning session fields")
-    expected = session.pop("session_sha256")
-    if digest(session) != expected or type(session["schema_version"]) is not int or session["schema_version"] != 1:
+    try:
+        session = load_json(payload.decode("utf-8"), unique_keys=True)
+        if not isinstance(session, dict) or session.keys() != _SESSION_FIELDS | {"session_sha256"}:
+            raise ValueError("Invalid planning session fields")
+        expected = session.pop("session_sha256")
+        actual = digest(session)
+    except RecursionError as error:
+        raise ValueError("Planning session JSON is nested too deeply") from error
+    if actual != expected or type(session["schema_version"]) is not int or session["schema_version"] != 1:
         raise ValueError("Planning session checksum or version is invalid")
     if any(type(session[field]) is not int for field in _SESSION_INTEGERS):
         raise ValueError("Invalid planning session counters or clock")

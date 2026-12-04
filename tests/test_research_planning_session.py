@@ -158,6 +158,13 @@ class ResearchPlanningSessionTests(TestCase):
         with self.assertRaisesRegex(ValueError, "revision"):
             self.revise(1005)
 
+    def test_rejects_excessive_session_json_nesting_as_invalid_input(self):
+        self.init()
+        truncated_ledger = '{"last_revision":' + "[" * 15000 + "null" + "]" * 15000 + "}"
+        self.session.write_text(truncated_ledger, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "session JSON is nested too deeply"):
+            self.revise(1005)
+
     def test_cli_writes_and_reopens_a_planning_session(self):
         request_path = self.session.with_name("request.json")
         adoption_path = self.session.with_name("adoption.json")
