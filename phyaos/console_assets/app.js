@@ -323,7 +323,7 @@ function renderRun(run) {
     (run.status === "interrupted" && run.steps.some((step) => step.status === "pending") &&
       !run.steps.some((step) => step.status === "interrupted"));
   if (!run.active && resumable) controls.append(button("恢复调度", () => control(run, "resume"), "primary"));
-  if (run.report) controls.append(button("查看科研报告", () => showText("科研报告", runPath(run.id, "/report"))));
+  if (run.report) controls.append(button("查看科研报告", () => showText("科研报告", runPath(run.id, "/report"), true)));
   if (controls.childNodes.length) summary.append(controls);
   const remainingValue = el("strong", "", seconds(run.remaining_seconds));
   remainingValue.dataset.liveRemaining = "";
@@ -401,11 +401,24 @@ function renderGraph(run) {
   const wires = document.createElementNS(svgNS, "svg");
   wires.classList.add("graph-links");
   wires.setAttribute("aria-hidden", "true");
+  const definitions = document.createElementNS(svgNS, "defs");
+  const arrow = document.createElementNS(svgNS, "marker");
+  arrow.setAttribute("id", "dependency-arrow");
+  arrow.setAttribute("viewBox", "0 0 8 8");
+  arrow.setAttribute("refX", "7");
+  arrow.setAttribute("refY", "4");
+  arrow.setAttribute("markerWidth", "6");
+  arrow.setAttribute("markerHeight", "6");
+  arrow.setAttribute("orient", "auto");
+  const tip = document.createElementNS(svgNS, "polygon");
+  tip.setAttribute("points", "0,0 8,4 0,8");
+  arrow.append(tip);
+  definitions.append(arrow);
   const graph = el("div", "graph", wires, [...groups].sort((before, after) => before[0] - after[0]).map((entry) => entry[1]));
   function draw() {
     if (!graph.isConnected) return;
     const box = graph.getBoundingClientRect();
-    wires.replaceChildren();
+    wires.replaceChildren(definitions);
     for (const node of run.steps) {
       const end = nodeMap.get(node.id).getBoundingClientRect();
       for (const predecessor of node.after || []) {
@@ -418,6 +431,7 @@ function renderGraph(run) {
         const center = (x1 + x2) / 2;
         const path = document.createElementNS(svgNS, "path");
         path.setAttribute("d", "M " + x1 + " " + y1 + " H " + center + " V " + y2 + " H " + x2);
+        path.setAttribute("marker-end", "url(#dependency-arrow)");
         wires.append(path);
       }
     }
@@ -494,14 +508,44 @@ async function approve(run, step) {
   }
 }
 
-async function showText(name, path) {
+async function showText(name, path, report = false) {
   const pre = el("pre", "", "正在加载…");
   openEditor(name, [pre]);
   try {
-    pre.textContent = await request(path, undefined, true);
+    const text = await request(path, undefined, true);
+    if (report) pre.replaceWith(renderReport(text));
+    else pre.textContent = text;
   } catch (error) {
     pre.textContent = error.message;
   }
+}
+
+function renderReport(text) {
+  const report = el("div", "report-document");
+  const lines = text.split(/\r?\n/);
+  const clean = (line) => line.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|\x60/g, "");
+  const cells = (row) => row.trim().slice(1, -1).split("|").map((cell) => clean(cell.trim()));
+  const isRow = (line) => /^\s*\|.*\|\s*$/.test(line);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].trim();
+    if (!line) continue;
+    if (isRow(line) && /^\s*\|[\s:|\-]+\|\s*$/.test(lines[index + 1] || "")) {
+      const headings = cells(line);
+      const rows = [];
+      index += 2;
+      while (index < lines.length && isRow(lines[index])) {
+        rows.push(cells(lines[index]));
+        index += 1;
+      }
+      index -= 1;
+      report.append(table(headings, rows));
+      continue;
+    }
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    report.append(heading ? el("h3", "", clean(heading[1])) : el("p", "long", clean(line)));
+  }
+  report.append(el("details", "", el("summary", "", "查看 Markdown 原文"), el("pre", "", text)));
+  return report;
 }
 
 function table(headings, rows) {
@@ -739,7 +783,10 @@ function openEditor(heading, fields, actionLabel, action) {
   $("save-editor").hidden = !action;
   $("save-editor").disabled = false;
   $("cancel-editor").textContent = action ? "取消" : "关闭";
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {
+    dialog.showModal();
+    $("editor-fields").querySelector("textarea:not([readonly]), input:not([readonly]), select")?.focus();
+  }
 }
 
 function openRun(template = false) {
