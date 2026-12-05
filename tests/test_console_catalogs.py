@@ -88,6 +88,10 @@ class ConsoleCatalogTests(TestCase):
         self.assertEqual(self.get("bench"), {"reports": [report]})
         with self.assertRaises(ValueError):
             self.post("bench/compare", {"frozen": {**frozen, "manifest_sha256": "0" * 64}, "results": []})
+        with self.assertRaises(ValueError):
+            self.post("bench/compare", {"frozen": frozen, "results": '[{"arm":"a","arm":"b"}]'})
+        with self.assertRaises(ValueError):
+            self.post("bench/compare", {"frozen": frozen, "results": '[{"cost":0.100000000000000000001}]'})
 
     def test_capture_skill_reuses_the_cli_archive(self):
         body = {"name": "vacancy-analysis", "evidence": "The seed was omitted."}

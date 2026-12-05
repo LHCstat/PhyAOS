@@ -332,7 +332,7 @@ function renderRun(run) {
     measure("任务时限", seconds(run.max_seconds)),
     el("div", "measure", el("small", "", "剩余时限"), remainingValue),
   ];
-  if (number(run.agent_limit) !== null) budget.push(measure("Agent 调用", valueOrDash(run.agent_reservations) + " / " + run.agent_limit));
+  if (number(run.agent_limit) !== null) budget.push(measure("Agent 调用配额", valueOrDash(run.agent_reservations) + " / " + run.agent_limit));
   summary.append(el("div", "measure-grid", budget));
   if (run.error) summary.append(el("p", "quiet-text long", run.error));
   const children = [el("section", "panel", summary), renderGraph(run)];
@@ -460,7 +460,7 @@ function stepDetail(run, step) {
   if (step.status === "waiting_approval" && !run.active) {
     details.push(button("查看并审批", () => approve(run, step), "primary small"));
   }
-  if (step.status === "interrupted" && !run.active) {
+  if (step.retry_eligible && !run.active) {
     details.push(button("重试此步骤", () => retry(run, step), "small"));
   }
   return el("div", "step-body-inner", details);

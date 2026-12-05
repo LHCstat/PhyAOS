@@ -102,9 +102,18 @@ def main(argv: list[str] | None = None) -> int:
     add_backend_commands(commands)
     add_bench_commands(commands)
     add_paper_commands(commands)
+    console = commands.add_parser("console", help="open the local research workbench service")
+    console.add_argument("--port", type=int, default=8765)
 
     args = parser.parse_args(argv)
     try:
+        if args.command == "console":
+            from .console import serve_console
+
+            if not 0 <= args.port <= 65535:
+                raise ValueError("Console port must be between 0 and 65535")
+            serve_console(args.state_dir, args.port)
+            return 0
         if args.command == "paper":
             report = run_paper_command(args)
             print(json.dumps(report, ensure_ascii=True, allow_nan=False))

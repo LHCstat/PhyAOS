@@ -274,6 +274,6 @@ python -m unittest discover -s tests -v
 | 复现与评测 | FHS 数值复现、论文证据接口和 PhyBench 离线对照已验证。五篇盲测的参考侧已复核。 | 盲测候选执行、评分和 PhyBench 真实对照待完成。 |
 | 工具执行 | Tool Factory 工作流已有真实 Ubuntu Docker 证据。 | Windows Docker 待验证。 |
 
-控制台和系统级端到端科研验收列于后续规划。
+本地科研控制台可用 `python -m phyaos console` 启动。浏览器可创建工作流、审阅步骤、查看报告和管理本地科研记录。系统级端到端科研验收继续推进。[控制台使用说明](docs/WEB_CONSOLE.md)
 
 源码开发、提交、测试范围和剩余限制集中记录于 [PROJECT_STATE.md](PROJECT_STATE.md)。真实接力、离线回放和配对实验分别记录在[实验验收](docs/VALIDATION.md)。

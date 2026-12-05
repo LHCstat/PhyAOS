@@ -562,7 +562,7 @@ class ResearchWorkflow:
         self.state_dir = state_dir.resolve()
         self.root = self.state_dir / "research"
 
-    def run(self, plan, *, approve=None, retry_interrupted=None, agent_permit=None):
+    def run(self, plan, *, approve=None, retry_interrupted=None, agent_permit=None, pause=None, cancel=None):
         plan = validate_execution_plan(plan)
         has_agent = validate_workflow_actions(plan["steps"])
         if has_agent:
@@ -626,7 +626,7 @@ class ResearchWorkflow:
                 record["approved_at"] = now()
                 record["status"] = "pending"
             write_json(checkpoint, state)
-            self._drive(state, specs, plan, run_dir, checkpoint)
+            self._drive(state, specs, plan, run_dir, checkpoint, pause, cancel)
             if state["status"] in {"succeeded", "failed"} and "memory_entries" not in state:
                 statuses = Counter(row["status"] for row in records.values())
                 summary = ", ".join(f"{number} {status}" for status, number in sorted(statuses.items()))
@@ -640,17 +640,18 @@ class ResearchWorkflow:
             (run_dir / "report.md").write_text(render_report(state), encoding="utf-8", newline="\n")
             return state
 
-    def _drive(self, state, specs, plan, run_dir, checkpoint):
+    def _drive(self, state, specs, plan, run_dir, checkpoint, pause, cancel):
         records = state["steps"]
         permit = state.get("agent_permit")
         active = {}
-        cancel = Event()
+        interactive = cancel is not None or pause is not None
+        cancel = cancel if cancel is not None else Event()
         with ThreadPoolExecutor(max_workers=plan["parallelism"]) as pool:
             try:
                 while True:
                     changed = False
                     for step_number, (identifier, spec) in enumerate(specs.items(), 1):
-                        if len(active) >= plan["parallelism"]:
+                        if cancel.is_set() or (pause is not None and pause.is_set()) or len(active) >= plan["parallelism"]:
                             break
                         record = records[identifier]
                         if record["status"] != "pending":
@@ -711,6 +712,8 @@ class ResearchWorkflow:
                             attempt.update(agent_reservation=state["agent_reservations"], backend=agent_request["backend"])
                         record["attempts"].append(attempt)
                         record["status"] = "running"
+                        if interactive:
+                            state["status"] = "running"
                         write_json(checkpoint, state)
                         deadline = min(state["deadline_unix"], current + spec["timeout"])
                         if memory_request is not None:
@@ -726,7 +729,7 @@ class ResearchWorkflow:
                         if changed:
                             continue
                         break
-                    for future in wait(active, return_when=FIRST_COMPLETED).done:
+                    for future in wait(active, timeout=0.15 if interactive else None, return_when=FIRST_COMPLETED).done:
                         identifier, attempt_dir = active.pop(future)
                         complete_attempt(future, attempt_dir, records[identifier], specs[identifier]["attempts"])
                         write_json(checkpoint, state)
@@ -739,6 +742,11 @@ class ResearchWorkflow:
                 return
         expire_pending(state)
         statuses = {row["status"] for row in records.values()}
-        state["status"] = next((status for status in ("interrupted", "waiting_approval", "failed") if status in statuses),
-                               "failed" if "blocked" in statuses else "succeeded")
+        if cancel.is_set() and statuses & {"pending", "waiting_approval", "interrupted"}:
+            state["status"] = "interrupted"
+        elif pause is not None and pause.is_set() and "pending" in statuses and "interrupted" not in statuses:
+            state["status"] = "paused"
+        else:
+            state["status"] = next((status for status in ("interrupted", "waiting_approval", "failed") if status in statuses),
+                                   "failed" if "blocked" in statuses else "succeeded")
         write_json(checkpoint, state)

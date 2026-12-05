@@ -258,9 +258,15 @@ def _bench_history(root):
     return [report for _, report in sorted(reports, key=lambda item: item[0], reverse=True)[:10]]
 
 
+def _imported_json(value):
+    if isinstance(value, str):
+        return load_json(value.removeprefix("\ufeff"), unique_keys=True, preserve_decimal=True)
+    return value
+
+
 def _bench_compare(root, body):
     _fields(body, "frozen", "results")
-    frozen = body["frozen"]
+    frozen = _imported_json(body["frozen"])
     manifest = frozen.get("manifest") if isinstance(frozen, dict) else None
     if not isinstance(manifest, dict) or not isinstance(manifest.get("arms"), list) or not isinstance(manifest.get("tasks"), list):
         raise ValueError("Supply a frozen benchmark manifest")
@@ -271,7 +277,7 @@ def _bench_compare(root, body):
         seeds += len(task["seeds"])
     if len(manifest["arms"]) * seeds > 500:
         raise ValueError("Console comparison is limited to 500 arm, task and seed combinations")
-    report = compare_results(frozen, body["results"])
+    report = compare_results(frozen, _imported_json(body["results"]))
     folder = _path(root, "console", "bench")
     path = _path(root, "console", "bench", digest(report) + ".json")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -319,7 +325,7 @@ def catalog_post(state_dir: Path, path: str, body: dict) -> dict | None:
             _fields(body, "manifest", "source")
             if not isinstance(body["source"], str) or len(body["source"]) > 262144:
                 raise ValueError("Tool source must be Python text within 256 KiB")
-            row = _factory(root).stage(body["manifest"], body["source"].encode("utf-8"))
+            row = _factory(root).stage(_imported_json(body["manifest"]), body["source"].encode("utf-8"))
             return {"tool": _tool_row(row)}
         case "/api/tools/publish":
             _fields(body, "draft_id", "evaluation_id", "reviewer", "permission")
