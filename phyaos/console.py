@@ -11,8 +11,9 @@ from pathlib import Path
 import re
 from secrets import compare_digest, token_urlsafe
 import sqlite3
+from subprocess import TimeoutExpired
 from threading import Event, RLock
-from time import time
+from time import monotonic, time
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
@@ -22,6 +23,7 @@ from .research_workflow import (
     ResearchWorkflow, agent_request_file, digest, memory_request_file,
     normalize_agent_permit, path_digest, resolve_inputs, validate_workflow_actions,
 )
+from .runtime import git
 from .science_reproduction import verify_archive
 from .skill_evolution import file_lock
 
@@ -73,6 +75,7 @@ def _text(path):
 @dataclass
 class _Job:
     plan: dict
+    agent_permit: dict | None
     pause: Event = field(default_factory=Event)
     cancel: Event = field(default_factory=Event)
 
@@ -135,14 +138,50 @@ class Console:
             raise ValueError("只有包含 Agent 步骤的任务才能指定执行许可")
         identifier = digest(plan)[:20]
         with self._lock:
-            if identifier not in self._jobs and not (self._directory(identifier) / "state.json").exists():
+            job = self._jobs.get(identifier)
+            if job is not None:
+                previous_permit = job.agent_permit
+            elif (self._directory(identifier) / "state.json").exists():
+                _, _, state = self._saved(identifier)
+                previous_permit = state.get("agent_permit")
+            else:
                 self._schedule(identifier, plan, agent_permit=permit)
+                return {"id": identifier}
+            if previous_permit != permit:
+                raise ValueError("相同计划已冻结另一份 Agent 许可。请修改项目标识或任务内容后创建新运行。")
         return {"id": identifier}
+
+    @staticmethod
+    def read_checkout(body):
+        source = body.get("repo", "")
+        if not isinstance(source, str) or "\0" in source:
+            raise ValueError("请输入 Git 仓库的本机绝对路径")
+        source = source.strip()
+        directory = Path(source) if source else Path.cwd()
+        if not directory.is_absolute() or directory.as_posix().startswith("//"):
+            raise ValueError("请输入 Git 仓库的本机绝对路径")
+        if not directory.is_dir():
+            raise ValueError("找不到这个目录，请检查 Git 仓库路径")
+        deadline = monotonic() + 25
+        try:
+            try:
+                root = Path(git(directory, "rev-parse", "--show-toplevel", deadline=deadline)).resolve()
+            except ValueError as error:
+                raise ValueError("无法读取 Git 工作树，请检查 Git 是否已安装、目录是否属于仓库") from error
+            try:
+                commit = git(root, "rev-parse", "--verify", "HEAD^{commit}", deadline=deadline)
+            except ValueError as error:
+                raise ValueError("仓库没有可读取的当前提交，请先完成一次 Git 提交") from error
+        except (TimeoutError, TimeoutExpired) as error:
+            raise ValueError("读取 Git 提交超时，请检查仓库路径后重试") from error
+        if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit):
+            raise ValueError("Git 返回的提交哈希不完整")
+        return {"repo": str(root), "base_commit": commit}
 
     def _schedule(self, identifier, plan, **options):
         if len(self._jobs) >= 4:
             raise ValueError("控制台当前已有四个活动工作流")
-        job = _Job(plan)
+        job = _Job(plan, options.get("agent_permit"))
         self._jobs[identifier] = job
         self._errors.pop(identifier, None)
         self._pool.submit(self._run, identifier, job, options)
@@ -463,6 +502,8 @@ class _Handler(BaseHTTPRequestHandler):
         console = self.server.console
         if path == "/api/runs":
             return console.launch(body)
+        if path == "/api/runs/checkout":
+            return console.read_checkout(body)
         match = re.fullmatch(r"/api/runs/([a-f0-9]{20})/control", path)
         if match:
             return console.control(match[1], body)

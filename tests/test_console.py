@@ -9,6 +9,7 @@ from unittest.mock import patch
 from phyaos.console import Console
 from phyaos.research_plan import parse_task
 from phyaos.research_workflow import ResearchWorkflow
+from phyaos.runtime import git, git_commit_file
 
 
 TASK = '''Inspect a public result.
@@ -29,6 +30,61 @@ class ConsoleTests(unittest.TestCase):
         self.root = Path(directory.name)
         self.console = Console(self.root)
         self.addCleanup(self.console.close)
+
+    def test_repository_lookup_pins_head_and_returns_the_worktree_root(self):
+        repo = self.root / "public example"
+        nested = repo / "subdirectory"
+        nested.mkdir(parents=True)
+        git(repo, "init", "--quiet")
+        first = git_commit_file(repo, "result.txt", b"first", "first", parent=None)
+        head = git_commit_file(repo, "result.txt", b"current", "current", parent=first)
+        (repo / "result.txt").write_text("uncommitted", encoding="utf-8")
+        expected = {"repo": str(repo.resolve()), "base_commit": head}
+        self.assertEqual(self.console.read_checkout({"repo": str(nested)}), expected)
+        with patch("phyaos.console.Path.cwd", return_value=nested):
+            self.assertEqual(self.console.read_checkout({}), expected)
+        self.assertEqual((repo / "result.txt").read_text(encoding="utf-8"), "uncommitted")
+
+    def test_repository_lookup_rejects_invalid_or_unborn_repositories(self):
+        for source in ("https://github.com/example/repo", "//host/share/repo", "relative/no-repo"):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "本机绝对路径"):
+                self.console.read_checkout({"repo": source})
+        repo = self.root / "empty"
+        repo.mkdir()
+        with self.assertRaisesRegex(ValueError, "Git 工作树"):
+            self.console.read_checkout({"repo": str(repo)})
+        git(repo, "init", "--quiet")
+        with self.assertRaisesRegex(ValueError, "没有可读取的当前提交"):
+            self.console.read_checkout({"repo": str(repo)})
+
+    def test_agent_plan_cannot_reuse_a_run_with_a_different_permit(self):
+        task = '''```phyaos-plan
+{"schema_version":1,"project":"agent-test","steps":[{"id":"review","action":"agent-run",
+  "approval":true,"inputs":{"prompt":"Describe the repository.","backend":"codex","required":["read_only"]}}]}
+```'''
+        permit = {"repo": str(self.root), "base_commit": "a" * 40, "backends": ["codex"],
+                  "max_invocations": 1, "include_memory": False, "allow_conditional": False}
+        body = {"task": task, "agent_permit": permit}
+        changed = {**body, "agent_permit": {**permit, "base_commit": "b" * 40}}
+        release = Event()
+        self.addCleanup(release.set)
+        run = self.console.engine.run
+
+        def run_after_release(*args, **kwargs):
+            if not release.wait(5):
+                raise TimeoutError("Test did not release worker")
+            return run(*args, **kwargs)
+
+        with patch.object(self.console.engine, "run", side_effect=run_after_release):
+            created = self.console.launch(body)
+            self.assertEqual(self.console.launch(body), created)
+            with self.assertRaisesRegex(ValueError, "另一份 Agent 许可"):
+                self.console.launch(changed)
+            release.set()
+            self.assertEqual(self.settled(created["id"])["status"], "waiting_approval")
+        self.assertEqual(self.console.launch(body), created)
+        with self.assertRaisesRegex(ValueError, "另一份 Agent 许可"):
+            self.console.launch(changed)
 
     def settled(self, identifier):
         deadline = monotonic() + 10

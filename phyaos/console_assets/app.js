@@ -795,33 +795,90 @@ function openRun(template = false) {
   const task = el("textarea", "mono");
   task.name = "task";
   task.required = true;
-  task.placeholder = "输入受支持的目标语句，或粘贴包含 phyaos-plan 代码块的任务文档。";
-  if (template) task.value = "复现并验证 FHS 2005。";
-  const project = input("text", "project", {placeholder: "沿用计划中的项目标识", value: filterProject, maxLength: 63});
-  const repo = input("text", "repo", {placeholder: "本机 Git 仓库路径"});
-  const commit = input("text", "base_commit", {placeholder: "完整 Git 提交哈希"});
-  const limit = input("number", "max_invocations", {min: 1, step: 1, value: 1});
+  const fhsGoal = "复现并验证 FHS 2005。";
+  task.placeholder = "从下面的算例或模板开始，也可粘贴包含 phyaos-plan 代码块的 Markdown。";
+  if (template) task.value = fhsGoal;
+  const project = input("text", "project", {placeholder: "留空时沿用计划中的标识", value: filterProject, maxLength: 63});
+  const repo = input("text", "repo", {placeholder: "留空时可读取控制台启动目录"});
+  const commit = input("text", "base_commit", {placeholder: "可自动读取，或粘贴完整提交哈希", spellcheck: false});
+  const limit = input("number", "max_invocations", {min: 1, max: 128, step: 1, value: 1});
   const backends = ["codex", "claude", "antigravity"].map((id) => input("checkbox", id, {value: id}));
   const includeMemory = input("checkbox", "include_memory");
   const allowConditional = input("checkbox", "allow_conditional");
   const usePermit = input("checkbox", "use_permit");
-  const permitFields = el("div", "permit-fields", field("Git 仓库", repo), field("冻结提交", commit),
-    field("最大调用次数", limit), el("div", "buttons", backends.map((checkbox) =>
-      el("label", "check", checkbox, checkbox.value))), el("label", "check", includeMemory, "允许向后端提供冻结的项目记忆"),
-    el("label", "check", allowConditional, "允许有条件的后端能力"));
+  const lookupStatus = el("small", "quiet-text");
+  lookupStatus.setAttribute("role", "status");
+  let checkoutEdit = 0;
+  repo.addEventListener("input", () => {
+    checkoutEdit += 1;
+    commit.value = "";
+    lookupStatus.textContent = "仓库路径已修改，请重新读取或填写该仓库的提交。";
+  });
+  commit.addEventListener("input", () => {
+    checkoutEdit += 1;
+    lookupStatus.textContent = "";
+  });
+  const readCheckout = button("读取仓库与当前提交", async () => {
+    const edit = checkoutEdit;
+    readCheckout.disabled = true;
+    lookupStatus.textContent = "正在读取 Git 工作树…";
+    try {
+      const checkout = await request("/api/runs/checkout", {repo: repo.value.trim()});
+      if (edit !== checkoutEdit) return;
+      repo.value = checkout.repo;
+      commit.value = checkout.base_commit;
+      lookupStatus.textContent = "已填入当前提交。Agent 将从这个版本开始，未提交的改动不会带入。";
+    } catch (error) {
+      if (edit === checkoutEdit) lookupStatus.textContent = error.message;
+    } finally {
+      readCheckout.disabled = false;
+    }
+  }, "small");
+  const permitFields = el("div", "permit-fields",
+    field("Git 仓库", repo, "填写本机 Git 仓库路径，例如 C:/Research/project。"),
+    el("div", "buttons", readCheckout),
+    field("冻结提交", commit, "这是 Agent 工作区使用的代码版本。也可以手填历史提交的完整哈希。"), lookupStatus,
+    field("最大调用次数", limit, "整个任务可调用后端的总次数，试用填 1。"),
+    el("div", "", el("span", "", "允许的后端"), el("div", "buttons", backends.map((checkbox) =>
+      el("label", "check", checkbox, checkbox.value)))),
+    el("label", "check", includeMemory, "允许向后端提供冻结的项目记忆"),
+    el("label", "check", allowConditional, "允许有条件的后端能力"),
+    el("small", "quiet-text", "单次试用只需选择一个后端。使用 Antigravity 的只读模式时，需勾选有条件的后端能力。"));
   permitFields.hidden = true;
   usePermit.addEventListener("change", () => { permitFields.hidden = !usePermit.checked; });
   openEditor("新建科研任务", [
     field("任务 Markdown", task),
-    button("填入 FHS 2005 算例", () => {task.value = "复现并验证 FHS 2005。"; task.focus();}, "small"),
-    field("项目标识", project), el("label", "", usePermit, "配置 Agent 运行许可"), permitFields,
+    el("div", "buttons", button("填入 FHS 2005 算例", () => {
+      task.value = fhsGoal;
+      usePermit.checked = false;
+      permitFields.hidden = true;
+      task.focus();
+    }, "small"), button("填入 Codex 只读模板", () => {
+      const plan = {schema_version: 1, project: "agent-test", steps: [{id: "review", action: "agent-run",
+        approval: true, inputs: {prompt: "阅读仓库文档，用三点概括这个项目的用途。", backend: "codex", required: ["read_only"]}}]};
+      task.value = "```phyaos-plan\n" + JSON.stringify(plan, null, 2) + "\n```";
+      usePermit.checked = true;
+      permitFields.hidden = false;
+      backends.forEach((backend) => { backend.checked = backend.value === "codex"; });
+      includeMemory.checked = false;
+      allowConditional.checked = false;
+      limit.value = "1";
+      task.focus();
+    }, "small")),
+    field("项目标识（可选）", project, "用于归档和检索同一项目的任务。"),
+    el("label", "", usePermit, "配置 Agent 运行许可"),
+    el("small", "quiet-text", "包含 Agent 步骤的任务才需要配置许可。FHS 2005 算例可直接运行。"), permitFields,
   ], "创建并运行", async () => {
     const body = {task: task.value};
     if (project.value.trim()) body.project = project.value.trim();
     if (usePermit.checked) {
       const allowed = backends.filter((item) => item.checked).map((item) => item.value);
-      if (!repo.value.trim() || !commit.value.trim() || !allowed.length || !Number.isInteger(limit.valueAsNumber) || limit.valueAsNumber < 1) {
-        throw new Error("请填写仓库、完整提交、后端列表和调用次数。");
+      if (!repo.value.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit.value.trim())) {
+        throw new Error("请点击「读取仓库与当前提交」，或手动填写仓库路径及完整提交哈希。");
+      }
+      if (!allowed.length) throw new Error("请至少选择一个允许的后端。");
+      if (!Number.isInteger(limit.valueAsNumber) || limit.valueAsNumber < 1 || limit.valueAsNumber > 128) {
+        throw new Error("最大调用次数须为 1 至 128 之间的整数。");
       }
       body.agent_permit = {
         repo: repo.value.trim(), base_commit: commit.value.trim(), backends: allowed, max_invocations: limit.valueAsNumber,
