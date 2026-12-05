@@ -310,13 +310,14 @@ function measure(label, value) {
 }
 
 function renderRun(run) {
+  const visibleStatus = run.operation === "cancel" ? "cancelling" : run.operation === "pause" ? "pausing" : run.status;
   const summary = el("div", "panel-body",
     el("div", "run-title", el("div", "",
       el("h2", "", run.description?.split("\n")[0] || run.id),
       el("p", "quiet-text", "项目 " + run.project),
-      el("span", "mono quiet-text", run.id)), badge(run.status)));
+      el("span", "mono quiet-text", run.id)), badge(visibleStatus)));
   const controls = el("div", "run-actions buttons");
-  if (run.managed && run.active && ["pending", "queued", "running"].includes(run.status)) {
+  if (run.managed && run.active && !run.operation && ["pending", "queued", "running"].includes(run.status)) {
     controls.append(button("暂停调度", () => control(run, "pause")), button("取消运行", () => confirmCancel(run), "danger"));
   }
   const resumable = run.status === "paused" || run.recoverable ||
@@ -576,7 +577,7 @@ function renderProjects(data) {
 }
 
 function editProject(project) {
-  const id = input("text", "id", {required: true, pattern: "[a-z0-9][a-z0-9-]{0,62}", value: project?.id || "", readOnly: Boolean(project)});
+  const id = input("text", "id", {required: true, pattern: "[a-z0-9][a-z0-9\\-]{0,62}", value: project?.id || "", readOnly: Boolean(project)});
   const name = input("text", "name", {required: true, value: project?.name || "", maxLength: 100});
   const description = el("textarea", "");
   description.value = project?.description || "";
