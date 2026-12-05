@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>PhyAOS 科研控制台</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">跳至工作区</a>
+  <div class="shell">
+    <aside class="rail">
+      <a href="#runs" class="brand" aria-label="PhyAOS 运行工作台">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M20 3 35 11.5v17L20 37 5 28.5v-17L20 3Z"/>
+          <ellipse cx="20" cy="20" rx="12" ry="6" transform="rotate(-32 20 20)"/>
+          <circle cx="20" cy="20" r="2"/>
+        </svg>
+        <span><strong>PhyAOS</strong><small>科研控制台</small></span>
+      </a>
+      <nav class="rail-nav" aria-label="控制台">
+        <a href="#runs" data-view="runs"><span data-icon="runs"></span>运行工作台</a>
+        <a href="#projects" data-view="projects"><span data-icon="projects"></span>科研项目</a>
+        <a href="#agents" data-view="agents"><span data-icon="agents"></span>Agent 后端</a>
+        <a href="#memory" data-view="memory"><span data-icon="memory"></span>项目记忆</a>
+        <a href="#skills" data-view="skills"><span data-icon="skills"></span>科研技能</a>
+        <a href="#tools" data-view="tools"><span data-icon="tools"></span>工具注册表</a>
+        <a href="#bench" data-view="bench"><span data-icon="bench"></span>基准对照</a>
+      </nav>
+      <div class="rail-footer"><i id="connection-dot"></i><span id="connection-label">正在连接本机</span></div>
+    </aside>
+
+    <main id="workspace" tabindex="-1">
+      <header class="topbar">
+        <p id="breadcrumb">科研控制台 <span aria-hidden="true">/</span> 运行工作台</p>
+        <div class="topbar-actions">
+          <button id="refresh-view" type="button" class="button quiet icon-button" aria-label="刷新当前页面" title="刷新当前页面"><span data-icon="refresh"></span></button>
+          <button id="open-run" type="button" class="button primary"><span data-icon="plus"></span>新建任务</button>
+        </div>
+      </header>
+      <div id="message" role="status" aria-live="polite"></div>
+      <div id="content" aria-busy="true"><p class="empty">正在读取本机科研记录…</p></div>
+    </main>
+  </div>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <header class="dialog-top">
+        <h2 id="editor-title"></h2>
+        <button id="close-editor" type="button" class="button quiet icon-button" aria-label="关闭"><span data-icon="close"></span></button>
+      </header>
+      <div id="editor-fields" class="form"></div>
+      <p id="editor-error" role="alert" class="dialog-error"></p>
+      <footer class="dialog-footer">
+        <button id="cancel-editor" type="button" class="button quiet">取消</button>
+        <button id="save-editor" type="submit" class="button primary">保存</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>
