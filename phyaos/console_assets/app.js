@@ -689,15 +689,14 @@ function captureSkill() {
   });
 }
 
-async function decodeFile(fileInput, json) {
+async function fileText(fileInput, {maxBytes = 1024 * 1024, json = true} = {}) {
   const file = fileInput.files[0];
-  if (!file || file.size > 1024 * 1024) throw new Error("请选择 1 MiB 以内的文件。");
-  const text = (await file.text()).replace(/^\uFEFF/, "");
-  if (!json) return text;
+  if (!file || file.size > maxBytes) throw new Error("请选择大小不超过 " + (maxBytes / 1024) + " KiB 的文件。");
   try {
-    return JSON.parse(text);
+    const text = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
+    return json ? text.replace(/^\uFEFF/, "") : text;
   } catch {
-    throw new Error("无法解析所选 JSON 文件。");
+    throw new Error("请选择 UTF-8 格式的文件。");
   }
 }
 
@@ -706,7 +705,9 @@ function stageTool() {
   const source = input("file", "source", {required: true, accept: ".py,text/x-python,text/plain"});
   openEditor("登记工具草案", [field("工具契约 JSON", manifest), field("Python 源文件", source)],
     "登记草案", async () => {
-      const [contract, implementation] = await Promise.all([decodeFile(manifest, true), decodeFile(source, false)]);
+      const [contract, implementation] = await Promise.all([
+        fileText(manifest), fileText(source, {maxBytes: 256 * 1024, json: false}),
+      ]);
       await request("/api/tools/stage", {manifest: contract, source: implementation});
       feedback("工具草案已登记。");
       await refresh();
@@ -755,7 +756,7 @@ function compareBench() {
   const frozen = input("file", "frozen", {required: true, accept: ".json,application/json"});
   const results = input("file", "results", {required: true, accept: ".json,application/json"});
   openEditor("导入基准记录", [field("冻结清单 JSON", frozen), field("结果记录 JSON", results)], "运行比较", async () => {
-    const [frozenData, resultData] = await Promise.all([decodeFile(frozen, true), decodeFile(results, true)]);
+    const [frozenData, resultData] = await Promise.all([fileText(frozen), fileText(results)]);
     comparison = await request("/api/bench/compare", {frozen: frozenData, results: resultData});
     feedback("配对比较已完成。");
     render();
